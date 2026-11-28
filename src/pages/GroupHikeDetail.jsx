@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { trails } from '../data/mockData'
 import { useHikes } from '../context/HikesContext'
@@ -7,11 +8,42 @@ import { formatDate, formatDuration } from '../utils/format'
 
 export default function GroupHikeDetail() {
   const { hikeId } = useParams()
-  const { hikes, joinedIds, joinHike, leaveHike, canEdit } = useHikes()
+  const { hikes, loading, error, loadHikes, joinedIds, joinHike, leaveHike, canEdit } = useHikes()
+  // While a join/leave request is running, and the error it returned (if any)
+  const [busy, setBusy] = useState(false)
+  const [joinError, setJoinError] = useState('')
   // Set by the Organize/Edit form after saving: 'created' or 'updated'
   const saved = useLocation().state?.saved
   const hike = hikes.find((item) => item.id === hikeId)
   const trail = hike && trails.find((item) => item.id === hike.trailId)
+
+  // Sends a join or leave request and shows its error, if any
+  async function handleJoin(action) {
+    setBusy(true)
+    setJoinError('')
+    setJoinError(await action(hike.id))
+    setBusy(false)
+  }
+
+  if (loading) {
+    return (
+      <section className="py-20" aria-busy="true">
+        <p className="label-map">Loading hike…</p>
+      </section>
+    )
+  }
+
+  if (error) {
+    return (
+      <section className="py-20">
+        <h1 className="display-lg">Couldn’t load this hike</h1>
+        <p role="alert" className="prose-measure mt-3 opacity-80">{error}</p>
+        <button type="button" onClick={loadHikes} className="btn btn-primary mt-7">
+          Try again
+        </button>
+      </section>
+    )
+  }
 
   if (!hike || !trail) {
     return (
@@ -110,8 +142,10 @@ export default function GroupHikeDetail() {
         <JoinPanel
           hike={hike}
           isJoined={joinedIds.includes(hike.id)}
-          onJoin={() => joinHike(hike.id)}
-          onLeave={() => leaveHike(hike.id)}
+          busy={busy}
+          error={joinError}
+          onJoin={() => handleJoin(joinHike)}
+          onLeave={() => handleJoin(leaveHike)}
         />
       </div>
     </article>

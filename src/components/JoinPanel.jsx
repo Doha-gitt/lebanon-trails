@@ -3,7 +3,8 @@ import { useAuth } from '../context/AuthContext'
 import { spotsLeftText } from '../utils/format'
 
 // Shows how full a hike is and lets a logged-in visitor join or leave it.
-export default function JoinPanel({ hike, isJoined, onJoin, onLeave }) {
+// busy: a join/leave request is running. error: message from the server, if it failed.
+export default function JoinPanel({ hike, isJoined, onJoin, onLeave, busy = false, error = '' }) {
   const { currentUser } = useAuth()
   const { pathname } = useLocation()
   const spotsLeft = hike.spotsTotal - hike.spotsTaken
@@ -35,8 +36,8 @@ export default function JoinPanel({ hike, isJoined, onJoin, onLeave }) {
             <p className="label-map mt-1">
               Meet at {hike.meetingPoint} at {hike.startTime}.
             </p>
-            <button type="button" onClick={onLeave} className="btn btn-outline mt-4 w-full">
-              Leave hike
+            <button type="button" onClick={onLeave} disabled={busy} className="btn btn-outline mt-4 w-full disabled:opacity-60">
+              {busy ? 'Leaving…' : 'Leave hike'}
             </button>
           </>
         ) : isFull ? (
@@ -50,9 +51,14 @@ export default function JoinPanel({ hike, isJoined, onJoin, onLeave }) {
             Log in to join
           </Link>
         ) : (
-          <button type="button" onClick={onJoin} className="btn btn-primary w-full">
-            Join this hike
+          <button type="button" onClick={onJoin} disabled={busy} className="btn btn-primary w-full disabled:opacity-60">
+            {busy ? 'Joining…' : 'Join this hike'}
           </button>
+        )}
+        {error && (
+          <p role="alert" className="mt-3 text-sm font-semibold text-brand dark:text-ember">
+            {error}
+          </p>
         )}
       </div>
     </aside>
