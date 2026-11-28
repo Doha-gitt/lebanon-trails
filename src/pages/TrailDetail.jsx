@@ -7,7 +7,7 @@ import { formatDate, spotsLeftText } from '../utils/format'
 
 export default function TrailDetail() {
   const { trailId } = useParams()
-  const { hikes } = useHikes()
+  const { hikes, loading, error, loadHikes } = useHikes()
   const trail = trails.find((item) => item.id === trailId)
 
   if (!trail) {
@@ -77,7 +77,22 @@ export default function TrailDetail() {
           Upcoming group hikes
         </h2>
 
-        {upcoming.length === 0 ? (
+        {loading ? (
+          <p className="label-map mt-3" aria-busy="true">
+            Loading group hikes…
+          </p>
+        ) : error ? (
+          <p role="alert" className="prose-measure mt-3 opacity-80">
+            Couldn’t load the group hikes: {error}{' '}
+            <button
+              type="button"
+              onClick={loadHikes}
+              className="font-semibold underline decoration-1 underline-offset-4 hover:text-brand dark:hover:text-ember"
+            >
+              Try again
+            </button>
+          </p>
+        ) : upcoming.length === 0 ? (
           <p className="prose-measure mt-3 opacity-80">
             Nobody has planned a walk here yet.{' '}
             <Link
