@@ -11,6 +11,7 @@ import GroupHikeDetail from './pages/GroupHikeDetail'
 import HikeForm from './pages/HikeForm'
 import Login from './pages/Login'
 import Register from './pages/Register'
+import Account from './pages/Account'
 
 function App() {
   return (
@@ -42,6 +43,14 @@ function App() {
                 />
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
+                <Route
+                  path="/account"
+                  element={
+                    <RequireAuth>
+                      <Account />
+                    </RequireAuth>
+                  }
+                />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
             </Routes>

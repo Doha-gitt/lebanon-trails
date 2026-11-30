@@ -52,7 +52,33 @@ export function AuthProvider({ children }) {
     setCurrentUser(null)
   }
 
+  // Account page: change name, email and/or password (send only what changed).
+  // Returns '' on success or the error message to show.
+  async function updateAccount(changes) {
+    try {
+      setCurrentUser(await api('/api/users/me', { method: 'PUT', body: changes }))
+      return ''
+    } catch (err) {
+      return err.message
+    }
+  }
+
+  // Account page: delete the account, then log out
+  async function deleteAccount() {
+    try {
+      await api('/api/users/me', { method: 'DELETE' })
+      logout()
+      return ''
+    } catch (err) {
+      return err.message
+    }
+  }
+
   return (
-    <AuthContext.Provider value={{ currentUser, checking, login, logout, register }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider
+      value={{ currentUser, checking, login, logout, register, updateAccount, deleteAccount }}
+    >
+      {children}
+    </AuthContext.Provider>
   )
 }

@@ -58,6 +58,9 @@ export default function Navbar() {
           {currentUser && (
             <>
               <span className="text-[0.9375rem] opacity-85">Hi, {currentUser.name}</span>
+              <NavLink to="/account" className={linkClass}>
+                Account
+              </NavLink>
               <button
                 type="button"
                 onClick={handleLogout}
