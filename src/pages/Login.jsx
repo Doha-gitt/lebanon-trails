@@ -7,14 +7,14 @@ export default function Login() {
   const { login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  // Set by the Register page after a new account is created
-  const registeredEmail = location.state?.registeredEmail
   // Set by RequireAuth (or the join button) when a page needs an account first
   const from = location.state?.from
 
-  const [email, setEmail] = useState(registeredEmail ?? '')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  // True while the API checks the email and password
+  const [submitting, setSubmitting] = useState(false)
 
   const handleChangeEmail = (e) => {
     if (error) setError('')
@@ -26,7 +26,7 @@ export default function Login() {
     setPassword(e.target.value)
   }
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault()
     setError('')
 
@@ -41,9 +41,12 @@ export default function Login() {
       return
     }
 
-    // Check the email and password against the mock user accounts
-    if (!login(email, password)) {
-      setError('Email or password is incorrect.')
+    // The API checks the email and password against the database
+    setSubmitting(true)
+    const loginError = await login(email.trim(), password)
+    setSubmitting(false)
+    if (loginError) {
+      setError(loginError)
       return
     }
 
@@ -54,12 +57,7 @@ export default function Login() {
     <div className="surface mx-auto mt-14 max-w-md p-8">
       <h1 className="display-md mb-7">Log in</h1>
 
-      {registeredEmail && !error && (
-        <p role="status" className="mb-5 border-l-2 border-olive bg-olive/10 px-4 py-3 text-sm dark:border-limestone">
-          Your account is ready. Log in with your new password.
-        </p>
-      )}
-      {from && !registeredEmail && !error && (
+      {from && !error && (
         <p role="status" className="mb-5 rounded border border-olive/40 bg-olive/10 px-4 py-3">
           Please log in to continue.
         </p>
@@ -88,8 +86,8 @@ export default function Login() {
             className={inputClass}
           />
         </FormField>
-        <button type="submit" className="btn btn-primary w-full">
-          Log in
+        <button type="submit" disabled={submitting} className="btn btn-primary w-full disabled:opacity-60">
+          {submitting ? 'Logging in…' : 'Log in'}
         </button>
       </form>
 

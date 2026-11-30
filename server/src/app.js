@@ -9,6 +9,8 @@ import trailsRouter from './routes/trails.js'
 import swaggerSpec from './swagger.js'
 import { notFound, errorHandler } from './middleware/errors.js'
 import authRoutes from './routes/auth.js'
+import usersRouter from './routes/users.js'
+
 const app = express()
 
 // --- Middleware -------------------------------------------------------------
@@ -42,8 +44,9 @@ app.use('/api/trails', trailsRouter)
 app.get('/api-docs.json', (req, res) => res.json(swaggerSpec))
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, { customSiteTitle: 'Lebanon Trails API' }))
 
-// Tala:  app.use('/api/auth', authRouter)  and  app.use('/api/users', usersRouter)
 app.use('/api/auth', authRoutes)
+app.use('/api/users', usersRouter)
+
 // --- Errors (must stay last) ------------------------------------------------
 
 app.use(notFound)

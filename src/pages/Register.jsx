@@ -12,6 +12,8 @@ export default function Register() {
     confirmPassword: '',
   })
   const [error, setError] = useState('')
+  // True while the API creates the account
+  const [submitting, setSubmitting] = useState(false)
   const navigate = useNavigate()
   // Page to return to after logging in, passed along from the Login page
   const from = useLocation().state?.from
@@ -22,7 +24,7 @@ export default function Register() {
     setFormData({ ...formData, [e.target.name]: e.target.value })
   }
 
-  const handleRegister = (e) => {
+  const handleRegister = async (e) => {
     e.preventDefault()
 
     // Always clear existing errors at the start of submission
@@ -55,14 +57,22 @@ export default function Register() {
       return
     }
 
-    // 5. Add the account to the mock users (fails if the email is taken)
-    if (!register({ name, email, password })) {
-      setError('An account with this email already exists. Log in instead.')
+    // 5. Create the account in the database. The API logs the new user in
+    //    straight away, or sends an error (e.g. the email is already used).
+    setSubmitting(true)
+    const registerError = await register({ name: name.trim(), email: email.trim(), password })
+    setSubmitting(false)
+    if (registerError) {
+      setError(
+        registerError === 'Email already registered'
+          ? 'An account with this email already exists. Log in instead.'
+          : registerError,
+      )
       return
     }
 
-    // The Login page shows a confirmation and fills in the email
-    navigate('/login', { state: { registeredEmail: email.trim(), from } })
+    // Logged in: go back to the page that asked for an account, or the trails
+    navigate(from ?? '/trails', { replace: Boolean(from) })
   }
 
   return (
@@ -122,8 +132,8 @@ export default function Register() {
             />
           </FormField>
 
-          <button type="submit" className="btn btn-primary w-full">
-            Create account
+          <button type="submit" disabled={submitting} className="btn btn-primary w-full disabled:opacity-60">
+            {submitting ? 'Creating account…' : 'Create account'}
           </button>
         </form>
 
