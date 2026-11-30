@@ -3,15 +3,24 @@
 import express from 'express'
 import cors from 'cors'
 import morgan from 'morgan'
+import swaggerUi from 'swagger-ui-express'
 import groupHikesRouter from './routes/groupHikes.js'
+import trailsRouter from './routes/trails.js'
+import swaggerSpec from './swagger.js'
 import { notFound, errorHandler } from './middleware/errors.js'
 
 const app = express()
 
 // --- Middleware -------------------------------------------------------------
 
-// Only the frontend address(es) in CLIENT_URL may call the API from a browser
-const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173').split(',').map((url) => url.trim())
+// CORS: only the frontend address(es) in CLIENT_URL may call the API from a browser.
+// On Render, CLIENT_URL lists the live site and local dev, separated by commas:
+//   CLIENT_URL=https://lebanon-trails-team.surge.sh,http://localhost:5173
+// A trailing slash is removed, because browsers send the origin without one.
+const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
+  .split(',')
+  .map((url) => url.trim().replace(/\/$/, ''))
+  .filter(Boolean)
 app.use(cors({ origin: allowedOrigins }))
 
 // Parse JSON request bodies into req.body
@@ -26,8 +35,13 @@ app.use(morgan('dev'))
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }))
 
 app.use('/api/group-hikes', groupHikesRouter)
+app.use('/api/trails', trailsRouter)
 
-// Sarah: app.use('/api/trails', trailsRouter)      and Swagger at /api-docs
+// API documentation: an interactive page at /api-docs where every endpoint can
+// be tried, and the same description as JSON at /api-docs.json
+app.get('/api-docs.json', (req, res) => res.json(swaggerSpec))
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, { customSiteTitle: 'Lebanon Trails API' }))
+
 // Tala:  app.use('/api/auth', authRouter)  and  app.use('/api/users', usersRouter)
 
 // --- Errors (must stay last) ------------------------------------------------

@@ -1,31 +1,39 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { trails } from '../data/mockData'
+import { useApi } from '../api/useApi'
 import TrailCard from '../components/TrailCard'
 import Contour from '../components/Contour'
+import LoadStatus from '../components/LoadStatus'
 
 const levels = ['All', 'Easy', 'Moderate', 'Hard']
 
-// Length options: each one has a label and the km range it covers.
+// Length options. The backend knows these values (?length=short) and their km ranges.
 const lengths = [
-  { value: 'all', label: 'Any length', min: 0, max: Infinity },
-  { value: 'short', label: 'Short (under 5 km)', min: 0, max: 4.99 },
-  { value: 'medium', label: 'Medium (5–8 km)', min: 5, max: 8 },
-  { value: 'long', label: 'Long (over 8 km)', min: 8.01, max: Infinity },
+  { value: 'all', label: 'Any length' },
+  { value: 'short', label: 'Short (under 5 km)' },
+  { value: 'medium', label: 'Medium (5–8 km)' },
+  { value: 'long', label: 'Long (over 8 km)' },
 ]
 
-// List of different regions, sorted A to Z (keeps each region only once).
-const regions = trails
-  .map((trail) => trail.region)
-  .filter((region, index, all) => all.indexOf(region) === index)
-  .sort()
-
 export default function TrailList() {
+  // All trails, loaded once: they fill the Region list and the search suggestions
+  const allTrails = useApi('/api/trails')
+  const trails = allTrails.data ?? []
+
+  // List of different regions, sorted A to Z (keeps each region only once).
+  const regions = trails
+    .map((trail) => trail.region)
+    .filter((region, index, all) => all.indexOf(region) === index)
+    .sort()
+
   // The region lives in the address bar (/trails?region=Chouf) so the Home page
   // can link straight to it and a filtered list can be shared or bookmarked.
   const [searchParams, setSearchParams] = useSearchParams()
   const regionParam = searchParams.get('region')
-  const region = regions.includes(regionParam) ? regionParam : 'All'
+  // While the regions are still loading, trust the address; after that, an
+  // unknown region (typed by hand) falls back to All.
+  const region =
+    regionParam && (allTrails.data === null || regions.includes(regionParam)) ? regionParam : 'All'
 
   function setRegion(value) {
     const next = new URLSearchParams(searchParams)
@@ -45,6 +53,14 @@ export default function TrailList() {
 
   // The typed text, without extra spaces and in lowercase, so "  BAROUK " finds "Barouk".
   const query = search.trim().toLowerCase()
+
+  // The search sent to the server waits until typing pauses for 300 ms,
+  // so typing "barouk" makes one request instead of six.
+  const [sentSearch, setSentSearch] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setSentSearch(query), 300)
+    return () => clearTimeout(timer) // a new key press cancels the old timer
+  }, [query])
 
   // True when a word in the trail's name or region starts with the typed text.
   // Example: "s" finds "Sirjbeil" and "Jbaa South", but "h" does not find "Chouf".
@@ -95,22 +111,25 @@ export default function TrailList() {
     }
   }
 
-  // The length option that is currently picked
-  const lengthRange = lengths.find((item) => item.value === length)
+  // The filters become query parameters, and the backend does the filtering and sorting:
+  //   /api/trails?search=ch&region=Chouf&difficulty=Easy&length=short&sort=shortest
+  const params = new URLSearchParams()
+  if (sentSearch) params.set('search', sentSearch)
+  if (region !== 'All') params.set('region', region)
+  if (level !== 'All') params.set('difficulty', level)
+  if (length !== 'all') params.set('length', length)
+  params.set('sort', sortBy)
+  const filtered = useApi(`/api/trails?${params}`)
+  const results = filtered.data ?? []
+  // True while new results load and the old ones are still on screen
+  const updating = filtered.loading && filtered.data !== null
+  // Results to show? (false on the first load, or when the request failed)
+  const showResults = filtered.data !== null && !filtered.error
+  const countText = `${results.length} ${results.length === 1 ? 'trail' : 'trails'}`
 
-  // Keep only the trails that match every filter.
-  const filtered = trails
-    .filter(matchesSearch)
-    .filter((trail) => region === 'All' || trail.region === region)
-    .filter((trail) => level === 'All' || trail.difficulty === level)
-    .filter((trail) => trail.distanceKm >= lengthRange.min && trail.distanceKm <= lengthRange.max)
-
-  // Sort a copy of the list (sort changes the array, so we copy it first with [...]).
-  const results = [...filtered].sort((a, b) => {
-    if (sortBy === 'shortest') return a.distanceKm - b.distanceKm
-    if (sortBy === 'longest') return b.distanceKm - a.distanceKm
-    return a.name.localeCompare(b.name)
-  })
+  // Region names for the dropdown. While they load, keep the one from the
+  // address (e.g. /trails?region=Chouf) so the dropdown already shows it.
+  const regionOptions = regions.length > 0 || region === 'All' ? regions : [region]
 
   // True when at least one filter is not on its default value
   const hasFilters = query !== '' || region !== 'All' || level !== 'All' || length !== 'all'
@@ -233,7 +252,7 @@ export default function TrailList() {
               className="field mt-2"
             >
               <option value="All">All regions</option>
-              {regions.map((item) => (
+              {regionOptions.map((item) => (
                 <option key={item} value={item}>
                   {item}
                 </option>
@@ -304,9 +323,10 @@ export default function TrailList() {
       {/* RESULTS */}
       <section className="pt-10">
         <div className="mb-6 flex flex-wrap items-baseline justify-between gap-4 border-b border-ink/12 pb-4 dark:border-stone/12">
-          <h2 className="tabular text-[0.9375rem] font-semibold">
-            {results.length} {results.length === 1 ? 'trail' : 'trails'}
-            {region !== 'All' && ` in ${region}`}
+          <h2 className="tabular text-[0.9375rem] font-semibold" aria-live="polite">
+            {showResults ? countText : 'Trails'}
+            {showResults && region !== 'All' && ` in ${region}`}
+            {updating && <span className="label-map ml-3">Updating…</span>}
           </h2>
           {hasFilters && (
             <button
@@ -318,8 +338,21 @@ export default function TrailList() {
           )}
         </div>
 
-        {results.length > 0 ? (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {/* First load, or the request failed: show the message instead of the list */}
+        {!showResults ? (
+          <LoadStatus
+            loading={filtered.loading}
+            error={filtered.error}
+            onRetry={filtered.reload}
+            what="trails"
+          />
+        ) : results.length > 0 ? (
+          <div
+            className={`grid grid-cols-1 gap-5 transition-opacity sm:grid-cols-2 lg:grid-cols-3 ${
+              updating ? 'opacity-60' : ''
+            }`}
+            aria-busy={updating}
+          >
             {results.map((trail) => (
               <TrailCard key={trail.id} trail={trail} />
             ))}

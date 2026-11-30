@@ -1,27 +1,16 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { trails } from '../data/mockData'
+import { useApi } from '../api/useApi'
 import { useHikes } from '../context/HikesContext'
 import { spotsLeftText } from '../utils/format'
 import TrailCard from '../components/TrailCard'
 import Contour from '../components/Contour'
+import LoadStatus from '../components/LoadStatus'
 
 const levels = ['Easy', 'Moderate', 'Hard']
 
-// List of different regions (keeps each region only the first time it appears).
-const regions = trails
-  .map((trail) => trail.region)
-  .filter((region, index, all) => all.indexOf(region) === index)
-
-// One tile per region: its first trail's photo and how many trails it has.
-const regionTiles = regions.map((region) => {
-  const regionTrails = trails.filter((trail) => trail.region === region)
-  return { name: region, count: regionTrails.length, cover: regionTrails[0].cover }
-})
-
 // Trails shown in the big photo at the top of the page.
 const slideIds = ['qornet-es-sawda', 'chouwen', 'jezzine', 'barouk', 'yahshoush']
-const slides = trails.filter((trail) => slideIds.includes(trail.id))
 
 const tips = [
   'Start early to avoid the midday heat',
@@ -97,8 +86,25 @@ export default function Home() {
   const [level, setLevel] = useState('Easy')
   // false = tips are hidden at the start
   const [showTips, setShowTips] = useState(false)
-  const { hikes } = useHikes()
+  // Trails come from the backend (GET /api/trails); hikes from the shared HikesProvider
+  const trailsRequest = useApi('/api/trails')
+  const trails = trailsRequest.data ?? []
+  const trailsReady = trailsRequest.data !== null && !trailsRequest.error
+  const { hikes, loading: hikesLoading, error: hikesError, loadHikes } = useHikes()
 
+  // List of different regions (keeps each region only the first time it appears).
+  const regions = trails
+    .map((trail) => trail.region)
+    .filter((region, index, all) => all.indexOf(region) === index)
+
+  // One tile per region: its first trail's photo and how many trails it has.
+  const regionTiles = regions.map((region) => {
+    const regionTrails = trails.filter((trail) => trail.region === region)
+    return { name: region, count: regionTrails.length, cover: regionTrails[0].cover }
+  })
+
+  const slides = trails.filter((trail) => slideIds.includes(trail.id))
+  // Until the trails arrive there is no photo yet (current is undefined)
   const current = slides[slide]
   const levelTrails = trails.filter((trail) => trail.difficulty === level)
   // The three soonest hikes (dates are 'YYYY-MM-DD', so text order is date order)
@@ -110,41 +116,46 @@ export default function Home() {
           sits on it like the title cartouche on an old survey map. Nothing is
           printed directly over the picture. */}
       <section className="bleed">
-        <div className="relative h-[40vh] min-h-[260px] sm:h-[54vh] sm:max-h-[560px]">
-          <img
-            key={current.id}
-            src={current.cover.src}
-            alt={current.cover.alt}
-            // Favour the land over the sky: most of these photographs put the
-            // ridgeline in the lower half of the frame.
-            className="h-full w-full object-cover object-[center_62%]"
-          />
+        <div className="relative h-[40vh] min-h-[260px] bg-ink/10 sm:h-[54vh] sm:max-h-[560px] dark:bg-stone/10">
+          {/* Plain coloured block until the trails (and their photos) have loaded */}
+          {current && (
+            <img
+              key={current.id}
+              src={current.cover.src}
+              alt={current.cover.alt}
+              // Favour the land over the sky: most of these photographs put the
+              // ridgeline in the lower half of the frame.
+              className="h-full w-full object-cover object-[center_62%]"
+            />
+          )}
 
           {/* Which trail this photograph is from, plus the slide picker.
               Top right, where a map keeps its legend, clear of the panel below. */}
-          <div className="absolute right-4 top-4 flex items-center gap-4 rounded-full bg-earth/80 px-4 py-2 text-paper backdrop-blur-sm sm:right-6">
-            <Link
-              to={`/trails/${current.id}`}
-              className="text-[0.8125rem] hover:underline hover:underline-offset-4"
-            >
-              {current.name}, {current.region}
-            </Link>
-            <span className="flex items-center gap-1.5">
-              {slides.map((item, index) => (
-                <button
-                  key={item.id}
-                  onClick={() => setSlide(index)}
-                  aria-label={`Show ${item.name}`}
-                  aria-current={index === slide}
-                  className={
-                    index === slide
-                      ? 'h-1.5 w-5 rounded-full bg-paper transition-all'
-                      : 'h-1.5 w-1.5 rounded-full bg-paper/45 transition-all hover:bg-paper/80'
-                  }
-                />
-              ))}
-            </span>
-          </div>
+          {current && (
+            <div className="absolute right-4 top-4 flex items-center gap-4 rounded-full bg-earth/80 px-4 py-2 text-paper backdrop-blur-sm sm:right-6">
+              <Link
+                to={`/trails/${current.id}`}
+                className="text-[0.8125rem] hover:underline hover:underline-offset-4"
+              >
+                {current.name}, {current.region}
+              </Link>
+              <span className="flex items-center gap-1.5">
+                {slides.map((item, index) => (
+                  <button
+                    key={item.id}
+                    onClick={() => setSlide(index)}
+                    aria-label={`Show ${item.name}`}
+                    aria-current={index === slide}
+                    className={
+                      index === slide
+                        ? 'h-1.5 w-5 rounded-full bg-paper transition-all'
+                        : 'h-1.5 w-1.5 rounded-full bg-paper/45 transition-all hover:bg-paper/80'
+                    }
+                  />
+                ))}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* The title panel spans the full column so the photograph ends on one
@@ -173,15 +184,15 @@ export default function Home() {
         <Contour className="absolute inset-x-0 top-0 h-24 w-full text-brand/50 dark:text-limestone/75" />
         <dl className="tabular relative flex flex-wrap gap-x-12 gap-y-2 pt-16 text-[0.9375rem]">
           <div className="flex items-baseline gap-2">
-            <dt className="font-semibold">{trails.length}</dt>
+            <dt className="font-semibold">{trailsReady ? trails.length : '–'}</dt>
             <dd className="opacity-75">trails</dd>
           </div>
           <div className="flex items-baseline gap-2">
-            <dt className="font-semibold">{regions.length}</dt>
+            <dt className="font-semibold">{trailsReady ? regions.length : '–'}</dt>
             <dd className="opacity-75">regions</dd>
           </div>
           <div className="flex items-baseline gap-2">
-            <dt className="font-semibold">{hikes.length}</dt>
+            <dt className="font-semibold">{hikesLoading || hikesError ? '–' : hikes.length}</dt>
             <dd className="opacity-75">group hikes to join</dd>
           </div>
         </dl>
@@ -212,6 +223,12 @@ export default function Home() {
           </div>
         </SectionTitle>
 
+        <LoadStatus
+          loading={trailsRequest.loading}
+          error={trailsRequest.error}
+          onRetry={trailsRequest.reload}
+          what="trails"
+        />
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {levelTrails.slice(0, 3).map((trail) => (
             <TrailCard key={trail.id} trail={trail} />
@@ -234,6 +251,12 @@ export default function Home() {
         <SectionTitle
           title="Explore by region"
           text="Lebanon changes completely in forty kilometres. Start with the landscape you want."
+        />
+        <LoadStatus
+          loading={trailsRequest.loading}
+          error={trailsRequest.error}
+          onRetry={trailsRequest.reload}
+          what="regions"
         />
         <div className="grid auto-rows-[9rem] grid-cols-2 gap-3 md:grid-cols-4">
           {regionTiles.map((tile, index) => (
@@ -270,6 +293,18 @@ export default function Home() {
       {/* UPCOMING GROUP HIKES */}
       <section className="pb-16">
         <SectionTitle title="Upcoming group hikes" text="Walk with people who know the route." />
+        <LoadStatus loading={hikesLoading} error={hikesError} onRetry={loadHikes} what="group hikes" />
+        {!hikesLoading && !hikesError && upcoming.length === 0 && (
+          <p className="prose-measure py-6 opacity-80">
+            No group hikes are planned yet.{' '}
+            <Link
+              to="/group-hikes/new"
+              className="font-semibold underline decoration-1 underline-offset-4 hover:text-brand dark:hover:text-ember"
+            >
+              Organize the first one
+            </Link>
+          </p>
+        )}
         <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
           {upcoming.map((hike) => (
             <HikeCard

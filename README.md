@@ -68,6 +68,155 @@ To try logging in, use the demo account **doha@example.com** with password **tra
 
 <img src="docs/phone.jpg" alt="Group hike page on a phone" width="300">
 
+## API documentation
+
+**Live API:** https://lebanon-trails-api.onrender.com
+**Interactive docs (Swagger):** https://lebanon-trails-api.onrender.com/api-docs (every endpoint can be tried from the page). The same description as JSON is at `/api-docs.json`.
+
+Locally the API runs on `http://localhost:4000`.
+
+**General rules**
+- Requests and responses are JSON. Send `Content-Type: application/json` with a body.
+- Endpoints marked **JWT** need the token from login or register in a header: `Authorization: Bearer <token>`. Without a valid token they answer `401`.
+- Every error has the same shape: `{ "error": "message" }`, with the matching status code (`400` invalid input, `401` not logged in, `403` not allowed, `404` not found, `409` conflict, `500` server error).
+- Ids are sent as strings. Trail ids are readable slugs (`"barouk"`), user and hike ids are numbers as text (`"3"`).
+
+### Summary
+
+| Method | Endpoint | Auth | What it does |
+|---|---|---|---|
+| GET | `/api/health` | – | Check that the API is running |
+| POST | `/api/auth/register` | – | Create an account, returns a token |
+| POST | `/api/auth/login` | – | Log in, returns a token |
+| GET | `/api/auth/me` | JWT | The logged-in user |
+| PUT | `/api/users/me` | JWT | Update your own account |
+| DELETE | `/api/users/me` | JWT | Delete your own account |
+| GET | `/api/trails` | – | List trails, with search, filters and sorting |
+| GET | `/api/trails/:id` | – | One trail |
+| GET | `/api/group-hikes` | – | List group hikes, soonest first |
+| GET | `/api/group-hikes/joined` | JWT | Ids of the hikes you joined |
+| GET | `/api/group-hikes/:id` | – | One group hike |
+| POST | `/api/group-hikes` | JWT | Organize a new hike (you become the organizer) |
+| PUT | `/api/group-hikes/:id` | JWT, organizer only | Edit a hike |
+| DELETE | `/api/group-hikes/:id` | JWT, organizer only | Delete a hike |
+| POST | `/api/group-hikes/:id/join` | JWT | Join a hike |
+| DELETE | `/api/group-hikes/:id/join` | JWT | Leave a hike |
+
+### Auth
+
+**`POST /api/auth/register`**
+Request body:
+```json
+{ "name": "Sarah", "email": "sarah@example.com", "password": "secret123" }
+```
+Response `201`:
+```json
+{ "token": "eyJhbGciOiJIUzI1NiIs...", "user": { "id": "4", "name": "Sarah", "email": "sarah@example.com" } }
+```
+Errors: `400` missing field, invalid email or password under 6 characters; `409` email already registered.
+The password is hashed with bcrypt before it is saved; the token is a JWT valid for 7 days.
+
+**`POST /api/auth/login`**
+Request body: `{ "email": "sarah@example.com", "password": "secret123" }`
+Response `200`: same shape as register (`token` and `user`).
+Errors: `400` missing email or password; `401` wrong email or password.
+
+**`GET /api/auth/me`** (JWT)
+Response `200`: `{ "id": "4", "name": "Sarah", "email": "sarah@example.com" }`
+Errors: `401` no token, or the token is invalid or expired.
+
+### Users
+
+**`PUT /api/users/me`** (JWT)
+Request body (send only the fields to change): `{ "name": "Sarah G.", "email": "sarah.g@example.com", "password": "newSecret123" }`
+Response `200`: the updated user (`id`, `name`, `email`).
+Errors: `400` invalid field; `401` not logged in; `409` email already registered.
+
+**`DELETE /api/users/me`** (JWT)
+Response `204` (no body). The user's organized hikes and hike memberships are deleted with the account.
+
+### Trails
+
+**`GET /api/trails`**
+Optional query parameters, which can be combined:
+
+| Parameter | Values | Meaning |
+|---|---|---|
+| `search` | text, up to 50 characters | A word in the trail name or region starts with this text, not case sensitive. `s` finds Sirjbeil and Jbaa South; `chouf` finds the Chouf trails |
+| `region` | a region name | Only trails in this region, not case sensitive |
+| `difficulty` | `Easy`, `Moderate`, `Hard` | Only trails of this difficulty, not case sensitive |
+| `length` | `short`, `medium`, `long` | Under 5 km, 5 to 8 km, over 8 km |
+| `sort` | `name` (default), `shortest`, `longest` | Order of the results |
+
+Example: `GET /api/trails?region=Keserwan&difficulty=Moderate&sort=longest`
+
+Response `200`: a list of trails (an empty list `[]` when nothing matches):
+```json
+[
+  {
+    "id": "barouk",
+    "name": "Barouk",
+    "region": "Chouf",
+    "difficulty": "Moderate",
+    "distanceKm": 9,
+    "description": "Cedar forest that turns from golden meadows in summer to deep snow in winter.",
+    "cover": { "src": "/images/trails/barouk/cover.jpg", "alt": "Frozen lake below snowy hills and dramatic clouds" },
+    "photos": [{ "src": "/images/trails/barouk/1.jpg", "alt": "Golden grass meadow below a cedar-covered hill" }]
+  }
+]
+```
+Errors: `400` when a parameter has a value that is not allowed (for example `sort=price`), is given twice, or `search` is longer than 50 characters.
+
+**`GET /api/trails/:id`**
+Example: `GET /api/trails/barouk`
+Response `200`: one trail, same shape as above. Errors: `404` no trail with this id.
+
+### Group hikes
+
+A group hike looks like this:
+```json
+{
+  "id": "3",
+  "organizerId": "1",
+  "trailId": "barouk",
+  "title": "Snowshoeing in the Barouk cedars",
+  "date": "2026-12-05",
+  "startTime": "08:00",
+  "meetingPoint": "Barouk cedar reserve entrance",
+  "durationHours": 5,
+  "guide": "Rami",
+  "spotsTotal": 20,
+  "spotsTaken": 12,
+  "description": "A slow snowshoe walk through the cedar forest to the frozen lake.",
+  "whatToBring": ["Waterproof boots", "Warm layers, hat and gloves"]
+}
+```
+
+**`GET /api/group-hikes`**: all hikes, soonest first. Optional `?trailId=barouk` for the hikes on one trail. Response `200`: a list of hikes.
+
+**`GET /api/group-hikes/joined`** (JWT): ids of the hikes the user has joined, e.g. `["1", "4"]`.
+
+**`GET /api/group-hikes/:id`**: one hike. Errors: `404` no hike with this id.
+
+**`POST /api/group-hikes`** (JWT)
+Request body: every field of the hike above except `id`, `organizerId` and `spotsTaken` (`whatToBring` is optional). The logged-in user becomes the organizer.
+Response `201`: the new hike. Errors: `400` missing or invalid field; `401` not logged in.
+
+**`PUT /api/group-hikes/:id`** (JWT, organizer only)
+Request body: same as POST. Response `200`: the updated hike.
+Errors: `400` invalid field; `401` not logged in; `403` you are not the organizer; `404` no hike with this id.
+
+**`DELETE /api/group-hikes/:id`** (JWT, organizer only)
+Response `204` (no body). Errors: `401`, `403` not the organizer, `404`.
+
+**`POST /api/group-hikes/:id/join`** (JWT)
+Takes one spot. Response `201`: the hike with the new `spotsTaken`.
+Errors: `401`; `404`; `409` already joined, or the hike is full.
+
+**`DELETE /api/group-hikes/:id/join`** (JWT)
+Frees your spot. Response `200`: the hike with the new `spotsTaken`.
+Errors: `401`; `404`; `409` you had not joined this hike.
+
 ## Pages and contributions
 - **Doha:** Trail Detail and Group Hike Detail.
   - Trail Detail shows each trail's cover photo, region, difficulty and distance, its upcoming group hikes, and a gallery of photos from past hikes with a full-screen photo viewer.
