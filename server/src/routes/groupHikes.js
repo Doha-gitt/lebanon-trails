@@ -1,5 +1,5 @@
-// Group hike routes (Doha): reading hikes, and joining / leaving them.
-// Tala adds POST /, PUT /:id and DELETE /:id (create, edit, delete) to this file.
+// Group hike routes: reading hikes, joining / leaving them, and organizing,
+// editing and deleting them (only the organizer may edit or delete a hike).
 //
 // Express 5 passes errors thrown in async handlers to the error middleware
 // automatically, so the routes don't need try/catch.
@@ -40,6 +40,71 @@ export function parseHikeId(req) {
   return id
 }
 
+// Today's date in Lebanon as 'YYYY-MM-DD' (the server itself may run in
+// another time zone, e.g. UTC on Render). 'en-CA' formats dates as YYYY-MM-DD.
+function todayInLebanon() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Beirut' })
+}
+
+// Reads a required text field: must be a non-empty string, at most `max` characters.
+function requiredText(body, field, label, max) {
+  const value = typeof body[field] === 'string' ? body[field].trim() : ''
+  if (!value) throw new HttpError(400, `${label} is required`)
+  if (value.length > max) throw new HttpError(400, `${label} must be ${max} characters or fewer`)
+  return value
+}
+
+// Checks the body of POST / and PUT /:id and returns the clean values.
+// Same rules as the Organize/Edit form (src/pages/HikeForm.jsx), so someone
+// calling the API directly (e.g. from Swagger) can't save a broken hike.
+// The column limits (150, 200, 100 characters) come from db/schema.sql.
+export function validateHike(body = {}) {
+  const trailId = requiredText(body, 'trailId', 'Trail', 60)
+  const title = requiredText(body, 'title', 'Title', 150)
+  const meetingPoint = requiredText(body, 'meetingPoint', 'Meeting point', 200)
+  const guide = requiredText(body, 'guide', 'Guide', 100)
+  const description = requiredText(body, 'description', 'Description', 2000)
+
+  // Date: a real calendar date, not in the past
+  const date = typeof body.date === 'string' ? body.date : ''
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) {
+    throw new HttpError(400, 'Date must be a valid date (YYYY-MM-DD)')
+  }
+  if (date < todayInLebanon()) throw new HttpError(400, 'Hike date cannot be in the past')
+
+  // Start time: 24-hour HH:MM
+  const startTime = typeof body.startTime === 'string' ? body.startTime : ''
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)) {
+    throw new HttpError(400, 'Start time must be in 24-hour HH:MM format')
+  }
+
+  const durationHours = Number(body.durationHours)
+  if (!Number.isFinite(durationHours) || durationHours <= 0 || durationHours > 24) {
+    throw new HttpError(400, 'Duration must be more than 0 and at most 24 hours')
+  }
+
+  const spotsTotal = Number(body.spotsTotal)
+  if (!Number.isInteger(spotsTotal) || spotsTotal < 1 || spotsTotal > 500) {
+    throw new HttpError(400, 'Number of spots must be a whole number from 1 to 500')
+  }
+
+  // What to bring: optional list of short texts (empty lines are dropped)
+  const list = body.whatToBring ?? []
+  if (!Array.isArray(list) || list.some((item) => typeof item !== 'string')) {
+    throw new HttpError(400, 'What to bring must be a list of texts')
+  }
+  const whatToBring = list.map((item) => item.trim()).filter(Boolean)
+
+  return { trailId, title, date, startTime, meetingPoint, durationHours, guide, spotsTotal, description, whatToBring }
+}
+
+// A hike must take place on a trail that exists. Without this check the
+// database would reject the row and the user would see a vague 500 error.
+async function checkTrailExists(trailId) {
+  const { rows } = await query('SELECT 1 FROM trails WHERE id = $1', [trailId])
+  if (rows.length === 0) throw new HttpError(400, 'Trail not found')
+}
+
 // GET /api/group-hikes            -> all hikes, soonest first
 // GET /api/group-hikes?trailId=x  -> only the hikes on one trail
 router.get('/', async (req, res) => {
@@ -63,6 +128,92 @@ router.get('/:id', async (req, res) => {
   const { rows } = await query('SELECT * FROM group_hikes WHERE id = $1', [id])
   if (rows.length === 0) throw new HttpError(404, 'Group hike not found')
   res.json(toHike(rows[0]))
+})
+
+// POST /api/group-hikes  (logged in) -> organize a new hike, returns it
+// The organizer is always the logged-in user (taken from the token, never
+// from the request body), and nobody has joined yet (spots_taken = 0).
+router.post('/', requireAuth, async (req, res) => {
+  const hike = validateHike(req.body)
+  await checkTrailExists(hike.trailId)
+
+  const { rows } = await query(
+    `INSERT INTO group_hikes
+       (organizer_id, trail_id, title, date, start_time, meeting_point,
+        duration_hours, guide, spots_total, description, what_to_bring)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+     RETURNING *`,
+    [
+      req.user.id, hike.trailId, hike.title, hike.date, hike.startTime, hike.meetingPoint,
+      hike.durationHours, hike.guide, hike.spotsTotal, hike.description, JSON.stringify(hike.whatToBring),
+    ],
+  )
+  res.status(201).json(toHike(rows[0]))
+})
+
+// PUT /api/group-hikes/:id  (logged in, organizer only) -> edit a hike, returns it
+// The organizer and the number of spots taken can't be changed here.
+// Runs in a transaction with the hike row locked, so nobody can join between
+// the "enough spots?" check and the update.
+router.put('/:id', requireAuth, async (req, res) => {
+  const id = parseHikeId(req)
+  const hike = validateHike(req.body)
+
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+
+    const found = await client.query('SELECT * FROM group_hikes WHERE id = $1 FOR UPDATE', [id])
+    if (found.rows.length === 0) throw new HttpError(404, 'Group hike not found')
+    const current = found.rows[0]
+
+    // Authorization: only the user who organized the hike may edit it
+    if (String(current.organizer_id) !== String(req.user.id)) {
+      throw new HttpError(403, 'Only the organizer can edit this hike')
+    }
+    if (hike.spotsTotal < current.spots_taken) {
+      throw new HttpError(
+        400,
+        `${current.spots_taken} people have already joined, so there must be at least ${current.spots_taken} spots`,
+      )
+    }
+    await checkTrailExists(hike.trailId)
+
+    const updated = await client.query(
+      `UPDATE group_hikes
+          SET trail_id = $2, title = $3, date = $4, start_time = $5, meeting_point = $6,
+              duration_hours = $7, guide = $8, spots_total = $9, description = $10, what_to_bring = $11
+        WHERE id = $1
+        RETURNING *`,
+      [
+        id, hike.trailId, hike.title, hike.date, hike.startTime, hike.meetingPoint,
+        hike.durationHours, hike.guide, hike.spotsTotal, hike.description, JSON.stringify(hike.whatToBring),
+      ],
+    )
+    await client.query('COMMIT')
+    res.json(toHike(updated.rows[0]))
+  } catch (err) {
+    await client.query('ROLLBACK')
+    throw err
+  } finally {
+    client.release()
+  }
+})
+
+// DELETE /api/group-hikes/:id  (logged in, organizer only) -> delete a hike
+// The people who joined it are removed too (ON DELETE CASCADE in schema.sql).
+router.delete('/:id', requireAuth, async (req, res) => {
+  const id = parseHikeId(req)
+  const { rows } = await query('SELECT organizer_id FROM group_hikes WHERE id = $1', [id])
+  if (rows.length === 0) throw new HttpError(404, 'Group hike not found')
+
+  // Authorization: only the user who organized the hike may delete it
+  if (String(rows[0].organizer_id) !== String(req.user.id)) {
+    throw new HttpError(403, 'Only the organizer can delete this hike')
+  }
+
+  await query('DELETE FROM group_hikes WHERE id = $1', [id])
+  res.status(204).end()
 })
 
 // POST /api/group-hikes/:id/join  (logged in) -> join a hike, returns the updated hike
