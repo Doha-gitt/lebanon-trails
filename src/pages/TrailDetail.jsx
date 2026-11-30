@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
-import { trails } from '../data/mockData'
+import { useApi } from '../api/useApi'
 import { useHikes } from '../context/HikesContext'
+import LoadStatus from '../components/LoadStatus'
 import PhotoGallery from '../components/PhotoGallery'
 import Difficulty from '../components/Difficulty'
 import { formatDate, spotsLeftText } from '../utils/format'
@@ -8,7 +9,24 @@ import { formatDate, spotsLeftText } from '../utils/format'
 export default function TrailDetail() {
   const { trailId } = useParams()
   const { hikes, loading, error, loadHikes } = useHikes()
-  const trail = trails.find((item) => item.id === trailId)
+  // GET /api/trails/:id answers 404 "Trail not found" for an unknown id
+  const trailRequest = useApi(`/api/trails/${encodeURIComponent(trailId)}`)
+  // Only use the answer if it is for this trail (not the previous page's trail)
+  const trail = trailRequest.data?.id === trailId ? trailRequest.data : null
+  const notFound = !trailRequest.loading && trailRequest.error === 'Trail not found'
+
+  if (!trail && !notFound) {
+    return (
+      <section className="py-20">
+        <LoadStatus
+          loading={trailRequest.loading}
+          error={trailRequest.error}
+          onRetry={trailRequest.reload}
+          what="trail"
+        />
+      </section>
+    )
+  }
 
   if (!trail) {
     return (

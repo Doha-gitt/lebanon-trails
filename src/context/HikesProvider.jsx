@@ -80,26 +80,47 @@ export function HikesProvider({ children }) {
     }
   }
 
-  // --- Organize/Edit form (Tala): still local until the create/update routes exist.
-  // Tala: replace these with api('/api/group-hikes', { method: 'POST', body })
-  // and api(`/api/group-hikes/${id}`, { method: 'PUT', body }), then replaceHike / loadHikes.
-  function addHike(newHike) {
-    if (!currentUser) return null
-    const id = `local-${Date.now()}`
-    setHikes((current) => [...current, { ...newHike, id, organizerId: currentUser.id, spotsTaken: 0 }])
-    return id
+  // --- Organize / edit / delete (used by the hike form and the hike page).
+  // Each one returns { error: '' } on success, or { error: 'message' } to show.
+  // The server checks that only the organizer can edit or delete a hike.
+
+  // Organize a hike: the server saves it and sends back the new hike (with its id)
+  async function addHike(newHike) {
+    try {
+      const created = await api('/api/group-hikes', { method: 'POST', body: newHike })
+      setHikes((current) => [...current, created])
+      return { id: created.id, error: '' }
+    } catch (err) {
+      return { error: err.message }
+    }
   }
 
-  function updateHike(id, changes) {
-    if (!canEdit(hikes.find((hike) => hike.id === id))) return
-    // eslint-disable-next-line no-unused-vars
-    const { organizerId, spotsTaken, ...allowed } = changes
-    setHikes((current) => current.map((hike) => (hike.id === id ? { ...hike, ...allowed } : hike)))
+  async function updateHike(id, changes) {
+    try {
+      replaceHike(await api(`/api/group-hikes/${id}`, { method: 'PUT', body: changes }))
+      return { error: '' }
+    } catch (err) {
+      return { error: err.message }
+    }
+  }
+
+  async function deleteHike(id) {
+    try {
+      await api(`/api/group-hikes/${id}`, { method: 'DELETE' })
+      setHikes((current) => current.filter((hike) => hike.id !== id))
+      setJoined((current) => ({ ...current, ids: current.ids.filter((joinedId) => joinedId !== id) }))
+      return { error: '' }
+    } catch (err) {
+      return { error: err.message }
+    }
   }
 
   return (
     <HikesContext.Provider
-      value={{ hikes, loading, error, loadHikes, joinedIds, joinHike, leaveHike, addHike, updateHike, canEdit }}
+      value={{
+        hikes, loading, error, loadHikes, joinedIds, joinHike, leaveHike,
+        addHike, updateHike, deleteHike, canEdit,
+      }}
     >
       {children}
     </HikesContext.Provider>

@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { trails } from '../data/mockData'
+import { useApi } from '../api/useApi'
 import { useHikes } from '../context/HikesContext'
 import { useAuth } from '../context/AuthContext'
 import { FormError, FormField, inputClass } from '../components/FormField'
+import LoadStatus from '../components/LoadStatus'
 
 // Helper to get today's date in YYYY-MM-DD format for HTML min attribute
 const getTodayDate = () => {
@@ -27,16 +28,37 @@ function hikeToForm(hike) {
 // Organize a new hike (/group-hikes/new) or edit one (/group-hikes/:hikeId/edit).
 // The key gives each hike its own fresh form, so moving from "Edit" to
 // "Organize a Hike" doesn't keep the old hike's values.
+//
+// The form only opens once the trails (for the Trail menu) and the hikes (to
+// fill in the hike being edited) have arrived from the API.
 export default function HikeForm() {
   const { hikeId } = useParams()
-  return <HikeFormContent key={hikeId ?? 'new'} hikeId={hikeId} />
+  const trailsRequest = useApi('/api/trails')
+  const { loading: hikesLoading, error: hikesError, loadHikes } = useHikes()
+
+  if (!trailsRequest.data || hikesLoading || hikesError) {
+    return (
+      <div className="mx-auto max-w-2xl pt-10">
+        <LoadStatus
+          loading={trailsRequest.loading || hikesLoading}
+          error={trailsRequest.error || hikesError}
+          onRetry={trailsRequest.error ? trailsRequest.reload : loadHikes}
+          what={trailsRequest.data ? 'group hikes' : 'trails'}
+        />
+      </div>
+    )
+  }
+
+  return <HikeFormContent key={hikeId ?? 'new'} hikeId={hikeId} trails={trailsRequest.data} />
 }
 
-function HikeFormContent({ hikeId }) {
+function HikeFormContent({ hikeId, trails }) {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const { hikes, addHike, updateHike, canEdit } = useHikes()
   const { currentUser } = useAuth()
+  // True while the API saves the hike
+  const [submitting, setSubmitting] = useState(false)
 
   const isEditing = Boolean(hikeId)
   const existingHike = isEditing ? hikes.find((hike) => hike.id === hikeId) : null
@@ -92,7 +114,7 @@ function HikeFormContent({ hikeId }) {
     setFormData({ ...formData, [e.target.name]: e.target.value })
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
 
@@ -138,7 +160,7 @@ function HikeFormContent({ hikeId }) {
       return
     }
 
-    // Same fields as the hikes in src/data/mockData.js
+    // The fields the API expects (see GroupHikeInput in server/src/swagger.js)
     const hike = {
       trailId,
       title: title.trim(),
@@ -155,14 +177,19 @@ function HikeFormContent({ hikeId }) {
         .filter(Boolean),
     }
 
-    // Save to the shared hikes, then show the hike's page with a confirmation
-    if (isEditing) {
-      updateHike(hikeId, hike)
-      navigate(`/group-hikes/${hikeId}`, { state: { saved: 'updated' } })
-    } else {
-      const newId = addHike(hike)
-      navigate(`/group-hikes/${newId}`, { state: { saved: 'created' } })
+    // Save it through the API, then show the hike's page with a confirmation.
+    // If the server refuses (e.g. not the organizer, or the session expired),
+    // its message is shown above the form.
+    setSubmitting(true)
+    const result = isEditing ? await updateHike(hikeId, hike) : await addHike(hike)
+    setSubmitting(false)
+    if (result.error) {
+      setError(result.error)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
     }
+    const savedId = isEditing ? hikeId : result.id
+    navigate(`/group-hikes/${savedId}`, { state: { saved: isEditing ? 'updated' : 'created' } })
   }
 
   const cancelTo = isEditing ? `/group-hikes/${hikeId}` : selectedTrail ? `/trails/${selectedTrail.id}` : '/trails'
@@ -300,8 +327,8 @@ function HikeFormContent({ hikeId }) {
         </FormField>
 
         <div className="flex flex-wrap items-center gap-4 pt-2">
-          <button type="submit" className="btn btn-primary">
-            {isEditing ? 'Save changes' : 'Publish hike'}
+          <button type="submit" disabled={submitting} className="btn btn-primary disabled:opacity-60">
+            {submitting ? 'Saving…' : isEditing ? 'Save changes' : 'Publish hike'}
           </button>
           <Link to={cancelTo} className="underline underline-offset-4">
             Cancel
