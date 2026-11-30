@@ -5,7 +5,7 @@ import cors from 'cors'
 import morgan from 'morgan'
 import groupHikesRouter from './routes/groupHikes.js'
 import { notFound, errorHandler } from './middleware/errors.js'
-
+import authRoutes from './routes/auth.js'
 const app = express()
 
 // --- Middleware -------------------------------------------------------------
@@ -29,7 +29,7 @@ app.use('/api/group-hikes', groupHikesRouter)
 
 // Sarah: app.use('/api/trails', trailsRouter)      and Swagger at /api-docs
 // Tala:  app.use('/api/auth', authRouter)  and  app.use('/api/users', usersRouter)
-
+app.use('/api/auth', authRoutes)
 // --- Errors (must stay last) ------------------------------------------------
 
 app.use(notFound)
