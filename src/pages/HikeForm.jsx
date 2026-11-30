@@ -114,13 +114,14 @@ function HikeFormContent({ hikeId }) {
       return
     }
 
-    if (Number(durationHours) <= 0) {
-      setError('Duration must be more than 0 hours.')
+    // Same limits as the server (validateHike in server/src/routes/groupHikes.js)
+    if (Number(durationHours) <= 0 || Number(durationHours) > 24) {
+      setError('Duration must be more than 0 and at most 24 hours.')
       return
     }
 
-    if (!Number.isInteger(Number(spotsTotal)) || Number(spotsTotal) <= 0) {
-      setError('Number of spots must be a whole number, at least 1.')
+    if (!Number.isInteger(Number(spotsTotal)) || Number(spotsTotal) < 1 || Number(spotsTotal) > 500) {
+      setError('Number of spots must be a whole number from 1 to 500.')
       return
     }
 
@@ -129,8 +130,10 @@ function HikeFormContent({ hikeId }) {
       return
     }
 
-    // Past date validation check
-    if (date < getTodayDate()) {
+    // Past date validation check. A hike whose date has already passed can
+    // still be edited as long as its date is left unchanged.
+    const keepsOldDate = isEditing && date === existingHike.date
+    if (date < getTodayDate() && !keepsOldDate) {
       setError('Hike date cannot be in the past.')
       return
     }
@@ -194,6 +197,7 @@ function HikeFormContent({ hikeId }) {
             id="hike-title"
             type="text"
             name="title"
+            maxLength={150}
             value={formData.title}
             onChange={handleChange}
             className={inputClass}
@@ -203,12 +207,13 @@ function HikeFormContent({ hikeId }) {
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <FormField id="hike-date" label="Date">
-            {/* min attribute locks out past dates on calendar UI */}
+            {/* min attribute locks out past dates on calendar UI (except a past
+                hike's own date, so it can still be edited) */}
             <input
               id="hike-date"
               type="date"
               name="date"
-              min={getTodayDate()}
+              min={isEditing && existingHike.date < getTodayDate() ? existingHike.date : getTodayDate()}
               value={formData.date}
               onChange={handleChange}
               className={inputClass}
@@ -223,6 +228,7 @@ function HikeFormContent({ hikeId }) {
               type="number"
               name="durationHours"
               min="0.5"
+              max="24"
               step="0.5"
               value={formData.durationHours}
               onChange={handleChange}
@@ -237,6 +243,7 @@ function HikeFormContent({ hikeId }) {
             id="hike-meeting"
             type="text"
             name="meetingPoint"
+            maxLength={200}
             value={formData.meetingPoint}
             onChange={handleChange}
             className={inputClass}
@@ -246,7 +253,7 @@ function HikeFormContent({ hikeId }) {
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField id="hike-guide" label="Guide">
-            <input id="hike-guide" type="text" name="guide" value={formData.guide} onChange={handleChange} className={inputClass} />
+            <input id="hike-guide" type="text" name="guide" maxLength={100} value={formData.guide} onChange={handleChange} className={inputClass} />
           </FormField>
           <FormField
             id="hike-spots"
@@ -258,6 +265,7 @@ function HikeFormContent({ hikeId }) {
               type="number"
               name="spotsTotal"
               min="1"
+              max="500"
               value={formData.spotsTotal}
               onChange={handleChange}
               className={inputClass}
@@ -270,6 +278,7 @@ function HikeFormContent({ hikeId }) {
           <textarea
             id="hike-description"
             name="description"
+            maxLength={2000}
             rows="3"
             value={formData.description}
             onChange={handleChange}

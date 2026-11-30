@@ -58,7 +58,9 @@ function requiredText(body, field, label, max) {
 // Same rules as the Organize/Edit form (src/pages/HikeForm.jsx), so someone
 // calling the API directly (e.g. from Swagger) can't save a broken hike.
 // The column limits (150, 200, 100 characters) come from db/schema.sql.
-export function validateHike(body = {}) {
+// `currentDate` is the hike's saved date when editing: a hike whose date has
+// passed can still be edited, as long as the date is left unchanged.
+export function validateHike(body = {}, currentDate = null) {
   const trailId = requiredText(body, 'trailId', 'Trail', 60)
   const title = requiredText(body, 'title', 'Title', 150)
   const meetingPoint = requiredText(body, 'meetingPoint', 'Meeting point', 200)
@@ -70,7 +72,9 @@ export function validateHike(body = {}) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) {
     throw new HttpError(400, 'Date must be a valid date (YYYY-MM-DD)')
   }
-  if (date < todayInLebanon()) throw new HttpError(400, 'Hike date cannot be in the past')
+  if (date < todayInLebanon() && date !== currentDate) {
+    throw new HttpError(400, 'Hike date cannot be in the past')
+  }
 
   // Start time: 24-hour HH:MM
   const startTime = typeof body.startTime === 'string' ? body.startTime : ''
@@ -157,7 +161,6 @@ router.post('/', requireAuth, async (req, res) => {
 // the "enough spots?" check and the update.
 router.put('/:id', requireAuth, async (req, res) => {
   const id = parseHikeId(req)
-  const hike = validateHike(req.body)
 
   const client = await pool.connect()
   try {
@@ -171,6 +174,9 @@ router.put('/:id', requireAuth, async (req, res) => {
     if (String(current.organizer_id) !== String(req.user.id)) {
       throw new HttpError(403, 'Only the organizer can edit this hike')
     }
+
+    // Checked after the hike is loaded, so its saved date can be kept even if it has passed
+    const hike = validateHike(req.body, current.date)
     if (hike.spotsTotal < current.spots_taken) {
       throw new HttpError(
         400,
