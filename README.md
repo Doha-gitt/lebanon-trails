@@ -2,7 +2,7 @@
 
 Lebanon Trails is a website that provides access to various hiking trips around Lebanon, providing comfort and maximizing hikers' enjoyment of the country's landscapes, from the northern mountains to the southern coast.
 
-![Lebanon Trails home page](docs/home.jpg)
+![Lebanon Trails home page while logged in](docs/home.png)
 
 ## Features
 - Browse 19 trails across Lebanon, with photos from past hikes
