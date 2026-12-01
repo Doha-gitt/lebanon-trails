@@ -8,11 +8,23 @@ Lebanon Trails is a website that provides access to various hiking trips around 
 - Browse 19 trails across Lebanon, with photos from past hikes
 - Trail pages with region, difficulty, distance and a full-screen photo gallery
 - Join or leave upcoming group hikes, with live spots-left counts
-- Organize a new group hike or edit an existing one
+- Register and log in (passwords hashed with bcrypt, JWT login tokens); you stay logged in after a refresh
+- Organize a new group hike; only its organizer can edit or delete it
+- Account page to change your name, email or password, or delete your account
+- Everything is saved in a PostgreSQL database through our own Express API
 - Light and dark mode, on phone, tablet and desktop
 
-**Live site:** https://lebanon-trails-team.surge.sh
-**Repository:** https://github.com/Doha-gitt/lebanon-trails
+## Links
+| | |
+|---|---|
+| **Live site (frontend)** | https://lebanon-trails-team.surge.sh |
+| **Live API (backend)** | https://lebanon-trails-api.onrender.com |
+| **API docs (Swagger)** | https://lebanon-trails-api.onrender.com/api-docs |
+| **Repository** | https://github.com/Doha-gitt/lebanon-trails (frontend in the root, backend in `server/`) |
+
+**Demo account:** doha@example.com / trails123, or register a new account.
+
+The API runs on Render's free plan, which puts it to sleep after 15 minutes without visits. The first request after that can take up to a minute while it wakes up; after that the site is fast.
 
 ## Team
 - Doha Sanaknaki
@@ -25,24 +37,85 @@ Main entities: **Trails**, **Group Hikes**, **Users**.
 
 - **Trail:** name, region, difficulty, distance, description, cover photo and a gallery of photos from past hikes.
 - **Group hike:** the trail it takes place on, title, date, start time, meeting point, duration, guide, number of spots (total and taken), description and what to bring.
-- **User:** an account used by the Login and Register forms.
+- **User:** name, email and a bcrypt hash of the password.
+
+**Database tables and relationships** (`server/db/schema.sql`):
+- `users`
+- `trails`
+- `group_hikes`: each hike belongs to one trail (`trail_id → trails`) and one organizer (`organizer_id → users`). Only the organizer may edit or delete it.
+- `hike_members`: which users joined which hikes (`user_id → users`, `hike_id → group_hikes`), so a user can join many hikes and a hike has many members.
+
+Deleting a user or a hike removes the rows that depend on it (`ON DELETE CASCADE`).
 
 ## Built with
+**Frontend**
 - React (functional components and hooks) with Vite
 - Tailwind CSS v4, with the team colours defined in `src/index.css`
 - React Router for navigation between pages
+- `fetch` through one shared helper, `src/api/client.js`
+
+**Backend** (`server/`)
+- Node.js and Express 5
+- PostgreSQL, hosted on Neon, using the `pg` library
+- `bcrypt` for password hashing and `jsonwebtoken` for login tokens (JWT)
+- Middleware: `express.json()` for request bodies, `morgan` for request logging, `cors`, and our own 404 and error handlers (`server/src/middleware/errors.js`)
+- `swagger-ui-express` for the public, interactive API docs
+
+**Deployment and tools**
+- Backend on Render (deploys automatically from `main`), database on Neon, frontend on surge.sh
 - Git and GitHub, with one branch per feature merged through pull requests
 
 ## Running it locally
-1. Install Node.js (version 20.19 or newer).
-2. `git clone https://github.com/Doha-gitt/lebanon-trails.git`
-3. `cd lebanon-trails`
-4. `npm install`
-5. `npm run dev`, then open the link it shows (usually http://localhost:5173).
+You need Node.js 20.19 or newer and a PostgreSQL database. A free database from https://neon.tech works, as does a local PostgreSQL install.
+
+**1. Get the code**
+```bash
+git clone https://github.com/Doha-gitt/lebanon-trails.git
+cd lebanon-trails
+```
+
+**2. Start the backend**
+```bash
+cd server
+npm install
+cp .env.example .env        # on Windows: copy .env.example .env
+```
+Open `server/.env` and fill in:
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | Your PostgreSQL connection string (from Neon: Dashboard → Connect; keep `?sslmode=require` at the end) |
+| `JWT_SECRET` | Any long random string |
+| `PORT` | `4000` |
+| `CLIENT_URL` | `http://localhost:5173` (the frontend address allowed by CORS) |
+
+Then create the tables and load the starting data, and start the API:
+```bash
+npm run db:reset    # creates the tables from db/schema.sql and loads the users, trails and hikes
+npm run dev         # API on http://localhost:4000, docs on http://localhost:4000/api-docs
+```
+`npm run db:reset` deletes everything in the database and starts over. Run it once at the start, or whenever you want a clean database.
+
+**3. Start the frontend** (in a second terminal, from the project root)
+```bash
+npm install
+npm run dev
+```
+Open the link it shows (usually http://localhost:5173). The frontend calls `http://localhost:4000` by default. To use another API, create a `.env` file in the project root containing `VITE_API_URL=https://your-api-address`.
 
 Opening `index.html` directly in the browser shows a blank page. The site must be started with `npm run dev`.
 
-To try logging in, use the demo account **doha@example.com** with password **trails123**, or register a new account. Accounts and changes reset when the page is refreshed.
+**Deploying the frontend:** run `npm run build` with `VITE_API_URL` set to the live API, copy `dist/index.html` to `dist/200.html` so surge serves the app on every page address, then run `npx surge dist lebanon-trails-team.surge.sh`.
+
+## How the data flows
+In Phase 1 all data was mock arrays in the browser. In Phase 2 every page reads and saves through the API:
+
+- **One helper for every request.** `src/api/client.js` adds the API address and the login token, sends and reads JSON, and turns server errors into messages the page can show.
+- **Trails** are loaded from `GET /api/trails` (Trail List sends its search, filters and sort to the server as query parameters) and `GET /api/trails/:id`.
+- **Group hikes** are kept in a shared context (`HikesProvider`), filled from `GET /api/group-hikes`. Joining, leaving, organizing, editing and deleting call the API, and the context is updated with the hike the server returns, so the new spots count or details appear straight away on every page.
+- **Login** (`AuthProvider`) calls `/api/auth/login` or `/register` and keeps the returned JWT in local storage, so a refresh keeps you logged in; `/api/auth/me` reloads the user on start. The navbar shows your name, and the Account page uses `/api/users/me`.
+- **Feedback:** pages show a loading message while a request runs, an error message with a Try again button when it fails, and buttons change to "Saving…" or "Logging in…" while waiting.
+- `src/data/mockData.js` is no longer used by the site. It is kept because `npm run db:reset` loads the starting data from it.
 
 ## Screenshots
 
@@ -217,7 +290,24 @@ Errors: `401`; `404`; `409` already joined, or the hike is full.
 Frees your spot. Response `200`: the hike with the new `spotsTaken`.
 Errors: `401`; `404`; `409` you had not joined this hike.
 
-## Pages and contributions
+## Team contributions
+
+### Phase 2 (backend and integration)
+- **Doha:**
+  - Backend setup: the Express app with JSON parsing, morgan logging, and the 404 and error-handling middleware; the PostgreSQL schema (`schema.sql`) and the seed script; the `requireAuth` JWT middleware.
+  - Group hike routes: list, get one, join and leave (in transactions so two people can't take the last spot), and organize, edit and delete with the organizer-only check and server-side validation.
+  - Account routes (`PUT` and `DELETE /api/users/me`) and the Account page.
+  - Frontend integration: the shared `api/client.js` helper, `HikesProvider` and `AuthProvider` on the API, Login, Register and the Organize/Edit form saving through the API with loading and error messages, and the organizer's Delete button.
+  - Deployment: the database on Neon, the API on Render, and the frontend on surge pointed at the live API.
+- **Sarah:**
+  - Trail routes (`GET /api/trails` with search, region, difficulty, length and sort, and `GET /api/trails/:id`) with checks on every query parameter.
+  - Swagger documentation at `/api-docs` and CORS so the deployed site can call the API.
+  - Home and Trail List loading from the API, with the reusable `useApi` hook and `LoadStatus` component for loading, error and "no results" states.
+  - The API documentation in this README.
+- **Tala:**
+  - Register, login and `GET /api/auth/me`: input checks, bcrypt password hashing, a JWT on success, and clear errors for a wrong password or an email that is already registered.
+
+### Phase 1 (frontend)
 - **Doha:** Trail Detail and Group Hike Detail.
   - Trail Detail shows each trail's cover photo, region, difficulty and distance, its upcoming group hikes, and a gallery of photos from past hikes with a full-screen photo viewer.
   - Group Hike Detail shows a hike's date, time, meeting point, guide and what to bring, with a Join button that updates the number of spots left across the site.
@@ -230,17 +320,15 @@ Errors: `401`; `404`; `409` you had not joined this hike.
   - Register Page is a new user onboarding interface that collects user credentials with real-time field validation. It verifies that all fields are populated, validates proper email formatting, ensures passwords meet a minimum character length, checks for matching password confirmations, rejects an email that is already registered, and appends the new account to local mock state before redirecting to login.
   - Organize Hike Form is a dynamic form component that handles publishing new community hikes and editing existing ones. It features comprehensive client-side validation including numerical bounds on duration and number of spots and calendar restrictions preventing past date selection, and updates the shared mock hikes array so the hike instantly appears on its own page, its trail's page and the home page.
 
-## How mock data is used
-There is no backend or database. All data lives in the browser:
-
-- **Trails and group hikes** are JavaScript arrays in `src/data/mockData.js`. Trail photos are stored in `public/images/trails/`.
-- **Group hikes are kept in React state** through a shared context (`useHikes()` in `src/context/HikesContext.js`), so every page reads the same up-to-date list.
-- **Joining or leaving a hike** changes its number of spots taken in that state. The new count appears straight away on the hike page, the trail page and the home page.
-- **The Organize/Edit form** adds a new hike or saves changes to an existing one in the same state (`addHike` and `updateHike`), so the hike then appears on the other pages.
-- **Login and Register** check and add accounts in a mock list of users (`users` in `src/data/mockData.js`, kept in React state through `useAuth()` in `src/context/AuthContext.js`). The navbar then shows who is logged in.
-- **Light or dark mode** is the only setting kept after a refresh (saved in the browser's local storage).
-
-Everything else resets when the page is refreshed. The site only *appears* to save changes, as the project brief requires.
+## Technical challenges and how we solved them
+- **Two people taking the last spot.** If two users joined a full-but-one hike at the same moment, both could pass the "spots left?" check. Join, leave and edit now run in a database transaction that locks the hike row (`SELECT … FOR UPDATE`), so the second request waits and then gets "This hike is full".
+- **Keeping the spots count right.** Leaving a hike, deleting an account and lowering a hike's number of spots could all leave `spots_taken` wrong. Deleting an account gives back the spot on every hike the user joined, and an organizer can't set fewer spots than people who have already joined.
+- **Changing the frontend without rewriting every page.** The API returns JSON with the same field names as Phase 1's `mockData.js` (camelCase, ids as strings), and the database rows are converted in one place, so most pages only had to swap where the data came from.
+- **Only the organizer may edit or delete a hike.** The organizer is always taken from the login token, never from the request body, and the server answers `403` to anyone else. The Edit and Delete buttons are also hidden from other users.
+- **Route order.** Express would read `GET /api/group-hikes/joined` as a hike with the id "joined", so that route is declared before `/:id`. Ids that are not whole numbers return `404` instead of a database error.
+- **Time zones.** Render runs in UTC, so near midnight its "today" is a different day than in Lebanon, which would break the "date can't be in the past" check. The server uses Beirut time for that check.
+- **The same checks on both sides.** Someone calling the API directly (for example from Swagger) could skip the form's checks, so the server repeats every rule of the Organize/Edit form and the database column limits.
+- **Deployment.** The live site on surge and the API on Render are on different domains, so the API only allows the site's address through CORS. Surge showed a 404 when a page such as `/trails/barouk` was refreshed, which a `200.html` copy of the app fixed. Render's free plan sleeps after inactivity, so every page shows a loading message and a Try again button instead of a blank page.
 
 ## Use of AI tools
 - Our team used AI tools, including Claude (an AI assistant), to help write and improve the code, and for the colour theme and the page styling. We chose the content, photos, design and features, and reviewed and tested the results.
