@@ -10,7 +10,7 @@ import { HttpError } from '../middleware/errors.js'
 const router = Router()
 
 // The token holds { id, name, email }. The id is a string, as Doha asked.
-function makeToken(user) {
+export function makeToken(user) {
   return jwt.sign(
     { id: String(user.id), name: user.name, email: user.email },
     process.env.JWT_SECRET,

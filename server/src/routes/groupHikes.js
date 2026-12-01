@@ -129,5 +129,121 @@ router.delete('/:id/join', requireAuth, async (req, res) => {
     client.release()
   }
 })
+// ---------------------------------------------------------------------------
+// Create, edit and delete hikes (Tala)
+// ---------------------------------------------------------------------------
 
+// Reads and checks the hike fields sent by the form. Used by both POST and PUT.
+// Throws a 400 error with a clear message if something is missing or invalid.
+function readHikeBody(body = {}) {
+  const trailId = String(body.trailId || '').trim()
+  const title = String(body.title || '').trim()
+  const date = String(body.date || '').trim()
+  const startTime = String(body.startTime || '').trim()
+  const meetingPoint = String(body.meetingPoint || '').trim()
+  const guide = String(body.guide || '').trim()
+  const description = String(body.description || '').trim()
+  const durationHours = Number(body.durationHours)
+  const spotsTotal = Number(body.spotsTotal)
+
+  if (!trailId) throw new HttpError(400, 'Please choose a trail')
+  if (!title) throw new HttpError(400, 'Title is required')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpError(400, 'Date must look like 2026-12-25')
+  if (!/^\d{2}:\d{2}(:\d{2})?$/.test(startTime)) throw new HttpError(400, 'Start time must look like 08:30')
+  if (!meetingPoint) throw new HttpError(400, 'Meeting point is required')
+  if (!guide) throw new HttpError(400, 'Guide name is required')
+  if (!description) throw new HttpError(400, 'Description is required')
+  if (!(durationHours > 0)) throw new HttpError(400, 'Duration must be more than 0 hours')
+  if (!Number.isInteger(spotsTotal) || spotsTotal <= 0) {
+    throw new HttpError(400, 'Number of spots must be a whole number above 0')
+  }
+
+  // whatToBring is a list of strings, e.g. ["2 litres of water", "Hiking boots"]
+  let whatToBring = []
+  if (body.whatToBring !== undefined && body.whatToBring !== null) {
+    if (!Array.isArray(body.whatToBring)) throw new HttpError(400, 'What to bring must be a list')
+    whatToBring = body.whatToBring.map((item) => String(item).trim()).filter(Boolean)
+  }
+
+  return { trailId, title, date, startTime, meetingPoint, guide, description, durationHours, spotsTotal, whatToBring }
+}
+
+// POST /api/group-hikes  (logged in) -> create a hike, returns it with status 201
+router.post('/', requireAuth, async (req, res) => {
+  const h = readHikeBody(req.body)
+
+  // Check the trail exists, so we can give a friendly error instead of a database crash
+  const trail = await query('SELECT id FROM trails WHERE id = $1', [h.trailId])
+  if (trail.rows.length === 0) throw new HttpError(400, 'That trail does not exist')
+
+  // The organizer ALWAYS comes from the login token, never from the request body.
+  // Otherwise someone could create hikes in another person's name.
+  const { rows } = await query(
+    `INSERT INTO group_hikes
+       (organizer_id, trail_id, title, date, start_time, meeting_point,
+        duration_hours, guide, spots_total, description, what_to_bring)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+     RETURNING *`,
+    [
+      Number(req.user.id), h.trailId, h.title, h.date, h.startTime, h.meetingPoint,
+      h.durationHours, h.guide, h.spotsTotal, h.description,
+      JSON.stringify(h.whatToBring), // the column is JSONB, so we send it as JSON text
+    ],
+  )
+  res.status(201).json(toHike(rows[0]))
+})
+
+// PUT /api/group-hikes/:id  (logged in, organizer only) -> edit a hike
+router.put('/:id', requireAuth, async (req, res) => {
+  const id = parseHikeId(req)
+
+  const found = await query('SELECT * FROM group_hikes WHERE id = $1', [id])
+  if (found.rows.length === 0) throw new HttpError(404, 'Group hike not found')
+  const hike = found.rows[0]
+
+  // 403 = "I know who you are, but you are not allowed to do this"
+  if (Number(hike.organizer_id) !== Number(req.user.id)) {
+    throw new HttpError(403, 'Only the organizer can edit this hike')
+  }
+
+  const h = readHikeBody(req.body)
+
+  // Can't shrink the hike below the number of people who already joined
+  if (h.spotsTotal < hike.spots_taken) {
+    throw new HttpError(400, `${hike.spots_taken} people have already joined, so spots can't go below that`)
+  }
+
+  const trail = await query('SELECT id FROM trails WHERE id = $1', [h.trailId])
+  if (trail.rows.length === 0) throw new HttpError(400, 'That trail does not exist')
+
+  const { rows } = await query(
+    `UPDATE group_hikes SET
+       trail_id = $1, title = $2, date = $3, start_time = $4, meeting_point = $5,
+       duration_hours = $6, guide = $7, spots_total = $8, description = $9, what_to_bring = $10
+     WHERE id = $11
+     RETURNING *`,
+    [
+      h.trailId, h.title, h.date, h.startTime, h.meetingPoint,
+      h.durationHours, h.guide, h.spotsTotal, h.description,
+      JSON.stringify(h.whatToBring), id,
+    ],
+  )
+  res.json(toHike(rows[0]))
+})
+
+// DELETE /api/group-hikes/:id  (logged in, organizer only) -> delete a hike
+router.delete('/:id', requireAuth, async (req, res) => {
+  const id = parseHikeId(req)
+
+  const found = await query('SELECT organizer_id FROM group_hikes WHERE id = $1', [id])
+  if (found.rows.length === 0) throw new HttpError(404, 'Group hike not found')
+
+  if (Number(found.rows[0].organizer_id) !== Number(req.user.id)) {
+    throw new HttpError(403, 'Only the organizer can delete this hike')
+  }
+
+  // The members of the hike are removed automatically (ON DELETE CASCADE in schema.sql)
+  await query('DELETE FROM group_hikes WHERE id = $1', [id])
+  res.status(204).end() // 204 = success, nothing to send back
+})
 export default router
