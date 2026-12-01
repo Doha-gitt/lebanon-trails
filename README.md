@@ -119,6 +119,29 @@ In Phase 1 all data was mock arrays in the browser. In Phase 2 every page reads 
 
 ## Screenshots
 
+### Phase 2: connected to the API
+
+**Log in:** the password is checked by the server, and its error is shown on the form.
+![Login page showing "Invalid email or password"](docs/login-error.png)
+
+**Register:** the server's error is shown when the email already has an account.
+![Register page showing that the email already has an account](docs/register-error.png)
+
+**Organizer's view of a hike:** only the user who organized it sees "Edit hike details" and "Delete hike".
+![Group hike page with the organizer's Edit and Delete links](docs/organizer-buttons.png)
+
+**Deleting a hike** asks for confirmation first.
+![Confirmation before deleting a hike](docs/delete-confirm.png)
+
+**Account page:** change your name and email, change your password, or delete your account.
+![Account page: name and email](docs/account-details.png)
+![Account page: change password and delete account](docs/account-password.png)
+
+**Swagger API docs:** `GET /api/trails?region=Chouf` tried live, returning `200` and the Chouf trails.
+![Swagger page with a GET /api/trails request and its response](docs/swagger.png)
+
+### Pages from Phase 1 (now loading their data from the API)
+
 **Trail list:** search with suggestions, and filters for region, length and difficulty.
 ![Trail List page](docs/trail-list.jpg)
 
