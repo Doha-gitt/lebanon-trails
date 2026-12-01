@@ -1,76 +1,86 @@
-import { useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
-import { FormError, FormField, inputClass } from '../components/FormField'
+import { useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import { FormError, FormField, inputClass } from "../components/FormField";
 
 export default function Register() {
-  const { register } = useAuth()
+  const { register } = useAuth();
   const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    password: '',
-    confirmPassword: '',
-  })
-  const [error, setError] = useState('')
-  const navigate = useNavigate()
+    name: "",
+    email: "",
+    password: "",
+    confirmPassword: "",
+  });
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const navigate = useNavigate();
   // Page to return to after logging in, passed along from the Login page
-  const from = useLocation().state?.from
+  const from = useLocation().state?.from;
 
   const handleChange = (e) => {
     // Clear error dynamically as the user types
-    if (error) setError('')
-    setFormData({ ...formData, [e.target.name]: e.target.value })
-  }
+    if (error) setError("");
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+  };
 
-  const handleRegister = (e) => {
-    e.preventDefault()
+  const handleRegister = async (e) => {
+    e.preventDefault();
 
     // Always clear existing errors at the start of submission
-    setError('')
+    setError("");
 
-    const { name, email, password, confirmPassword } = formData
+    const { name, email, password, confirmPassword } = formData;
 
     // 1. Check for empty fields
-    if (!name.trim() || !email.trim() || !password.trim() || !confirmPassword.trim()) {
-      setError('Please fill in all fields.')
-      return
+    if (
+      !name.trim() ||
+      !email.trim() ||
+      !password.trim() ||
+      !confirmPassword.trim()
+    ) {
+      setError("Please fill in all fields.");
+      return;
     }
 
     // 2. Email format validation check
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
-      setError('Please enter a valid email address.')
-      return
+      setError("Please enter a valid email address.");
+      return;
     }
 
     // 3. Password match check
     if (password !== confirmPassword) {
-      setError('Passwords do not match.')
-      return
+      setError("Passwords do not match.");
+      return;
     }
 
     // 4. Password length check
     if (password.length < 6) {
-      setError('Password must be at least 6 characters long.')
-      return
+      setError("Password must be at least 6 characters long.");
+      return;
     }
 
-    // 5. Add the account to the mock users (fails if the email is taken)
-    if (!register({ name, email, password })) {
-      setError('An account with this email already exists. Log in instead.')
-      return
+    // 5. Create the account through the API (the server rejects a taken email)
+    setSubmitting(true);
+    try {
+      await register({ name: name.trim(), email: email.trim(), password });
+      // The Login page shows a confirmation and fills in the email
+      navigate("/login", { state: { registeredEmail: email.trim(), from } });
+    } catch (err) {
+      setError(err.message); // e.g. "Email already registered"
+      setSubmitting(false);
     }
-
-    // The Login page shows a confirmation and fills in the email
-    navigate('/login', { state: { registeredEmail: email.trim(), from } })
-  }
+  };
 
   return (
     <div className="flex min-h-[70vh] items-center justify-center px-4">
       <div className="surface w-full max-w-md p-8">
         <div className="mb-6 text-center">
           <h1 className="display-md">Create your account</h1>
-          <p className="mt-1 text-sm opacity-80">Create an account to organize and join group hikes</p>
+          <p className="mt-1 text-sm opacity-80">
+            Create an account to organize and join group hikes
+          </p>
         </div>
 
         <FormError message={error} />
@@ -99,7 +109,11 @@ export default function Register() {
               placeholder="user@example.com"
             />
           </FormField>
-          <FormField id="register-password" label="Password" hint="At least 6 characters">
+          <FormField
+            id="register-password"
+            label="Password"
+            hint="At least 6 characters"
+          >
             <input
               id="register-password"
               type="password"
@@ -122,18 +136,25 @@ export default function Register() {
             />
           </FormField>
 
-          <button type="submit" className="btn btn-primary w-full">
-            Create account
+          <button
+            type="submit"
+            disabled={submitting}
+            className="btn btn-primary w-full"
+          >
+            {submitting ? "Creating account..." : "Create account"}
           </button>
         </form>
 
         <p className="mt-6 text-center text-sm">
-          Already have an account?{' '}
-          <Link to="/login" className="font-semibold underline underline-offset-4">
+          Already have an account?{" "}
+          <Link
+            to="/login"
+            className="font-semibold underline underline-offset-4"
+          >
             Log in here
           </Link>
         </p>
       </div>
     </div>
-  )
+  );
 }
