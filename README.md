@@ -305,7 +305,10 @@ Errors: `401`; `404`; `409` you had not joined this hike.
   - Home and Trail List loading from the API, with the reusable `useApi` hook and `LoadStatus` component for loading, error and "no results" states.
   - The API documentation in this README.
 - **Tala:**
-  - Register, login and `GET /api/auth/me`: input checks, bcrypt password hashing, a JWT on success, and clear errors for a wrong password or an email that is already registered.
+  - `POST /api/auth/register`: checks that name, email and password are filled in, that the email is valid and that the password has at least 6 characters; rejects an email that is already registered (`409`); hashes the password with bcrypt and returns a JWT with the new user.
+  - `POST /api/auth/login`: checks the password against the stored hash with `bcrypt.compare` and returns a JWT valid for 7 days. A wrong email and a wrong password get the same message, so nobody can find out which emails have accounts.
+  - `GET /api/auth/me`: returns the logged-in user from the token, which keeps users logged in after a refresh.
+  - `publicUser()`: makes sure the password hash is never sent back; the account routes reuse it.
 
 ### Phase 1 (frontend)
 - **Doha:** Trail Detail and Group Hike Detail.
