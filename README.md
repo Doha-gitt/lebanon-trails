@@ -143,7 +143,7 @@ In Phase 1 all data was mock arrays in the browser. In Phase 2 every page reads 
 ### Pages from Phase 1 (now loading their data from the API)
 
 **Trail list:** search with suggestions, and filters for region, length and difficulty.
-![Trail List page](docs/trail-list.jpg)
+![Trail List page while logged in](docs/trail-list.png)
 
 **Trail page:** cover photo, trail details and upcoming group hikes.
 ![Trail Detail page](docs/trail-detail.jpg)
