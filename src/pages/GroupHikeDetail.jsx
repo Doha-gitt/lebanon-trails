@@ -1,48 +1,77 @@
-import { useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
-import { trails } from '../data/mockData'
-import { useHikes } from '../context/HikesContext'
-import Fact from '../components/Fact'
-import JoinPanel from '../components/JoinPanel'
-import { formatDate, formatDuration } from '../utils/format'
+import { useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { trails } from "../data/mockData";
+import { useHikes } from "../context/HikesContext";
+import Fact from "../components/Fact";
+import JoinPanel from "../components/JoinPanel";
+import { formatDate, formatDuration } from "../utils/format";
 
 export default function GroupHikeDetail() {
-  const { hikeId } = useParams()
-  const { hikes, loading, error, loadHikes, joinedIds, joinHike, leaveHike, canEdit } = useHikes()
+  const { hikeId } = useParams();
+  const {
+    hikes,
+    loading,
+    error,
+    loadHikes,
+    joinedIds,
+    joinHike,
+    leaveHike,
+    deleteHike,
+    canEdit,
+  } = useHikes();
+  const navigate = useNavigate();
   // While a join/leave request is running, and the error it returned (if any)
-  const [busy, setBusy] = useState(false)
-  const [joinError, setJoinError] = useState('')
+  const [busy, setBusy] = useState(false);
+  const [joinError, setJoinError] = useState("");
+  const [deleteError, setDeleteError] = useState("");
   // Set by the Organize/Edit form after saving: 'created' or 'updated'
-  const saved = useLocation().state?.saved
-  const hike = hikes.find((item) => item.id === hikeId)
-  const trail = hike && trails.find((item) => item.id === hike.trailId)
+  const saved = useLocation().state?.saved;
+  const hike = hikes.find((item) => item.id === hikeId);
+  const trail = hike && trails.find((item) => item.id === hike.trailId);
 
   // Sends a join or leave request and shows its error, if any
   async function handleJoin(action) {
-    setBusy(true)
-    setJoinError('')
-    setJoinError(await action(hike.id))
-    setBusy(false)
+    setBusy(true);
+    setJoinError("");
+    setJoinError(await action(hike.id));
+    setBusy(false);
   }
-
+  async function handleDelete() {
+    if (!window.confirm("Delete this hike? This can't be undone.")) return;
+    setBusy(true);
+    setDeleteError("");
+    const message = await deleteHike(hike.id);
+    if (message) {
+      setDeleteError(message);
+      setBusy(false);
+      return;
+    }
+    navigate(`/trails/${trail.id}`);
+  }
   if (loading) {
     return (
       <section className="py-20" aria-busy="true">
         <p className="label-map">Loading hike…</p>
       </section>
-    )
+    );
   }
 
   if (error) {
     return (
       <section className="py-20">
         <h1 className="display-lg">Couldn’t load this hike</h1>
-        <p role="alert" className="prose-measure mt-3 opacity-80">{error}</p>
-        <button type="button" onClick={loadHikes} className="btn btn-primary mt-7">
+        <p role="alert" className="prose-measure mt-3 opacity-80">
+          {error}
+        </p>
+        <button
+          type="button"
+          onClick={loadHikes}
+          className="btn btn-primary mt-7"
+        >
           Try again
         </button>
       </section>
-    )
+    );
   }
 
   if (!hike || !trail) {
@@ -56,7 +85,7 @@ export default function GroupHikeDetail() {
           Browse trails
         </Link>
       </section>
-    )
+    );
   }
 
   return (
@@ -69,26 +98,37 @@ export default function GroupHikeDetail() {
       </Link>
 
       {saved && (
-        <p role="status" className="mt-4 border-l-2 border-olive bg-olive/10 px-4 py-3 text-sm font-semibold dark:border-limestone">
-          {saved === 'created' ? 'Your hike is published. Share this page so people can join.' : 'Your changes are saved.'}
+        <p
+          role="status"
+          className="mt-4 border-l-2 border-olive bg-olive/10 px-4 py-3 text-sm font-semibold dark:border-limestone"
+        >
+          {saved === "created"
+            ? "Your hike is published. Share this page so people can join."
+            : "Your changes are saved."}
         </p>
       )}
 
       <header className="mt-5 grid gap-7 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:items-center md:gap-12">
         <div className="photo aspect-[4/3] w-full md:order-2">
-          <img src={trail.cover.src} alt={trail.cover.alt} className="h-full w-full object-cover" />
+          <img
+            src={trail.cover.src}
+            alt={trail.cover.alt}
+            className="h-full w-full object-cover"
+          />
         </div>
         <div>
-          <p className="tabular label-map">{formatDate(hike.date, { weekday: true })}</p>
+          <p className="tabular label-map">
+            {formatDate(hike.date, { weekday: true })}
+          </p>
           <h1 className="display-lg mt-1.5">{hike.title}</h1>
           <p className="prose-measure mt-4 text-lg opacity-85">
-            A group hike on the{' '}
+            A group hike on the{" "}
             <Link
               to={`/trails/${trail.id}`}
               className="font-semibold underline decoration-1 underline-offset-4 hover:text-brand dark:hover:text-ember"
             >
               {trail.name}
-            </Link>{' '}
+            </Link>{" "}
             trail, led by {hike.guide}.
           </p>
         </div>
@@ -103,7 +143,10 @@ export default function GroupHikeDetail() {
             <p className="prose-measure mt-3 opacity-85">{hike.description}</p>
             <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-ink/15 pt-5 sm:grid-cols-3 dark:border-stone/20">
               <Fact label="Starts at" value={hike.startTime} />
-              <Fact label="Duration" value={formatDuration(hike.durationHours)} />
+              <Fact
+                label="Duration"
+                value={formatDuration(hike.durationHours)}
+              />
               <Fact label="Guide" value={hike.guide} />
               <Fact label="Meeting point" value={hike.meetingPoint} />
               <Fact label="Difficulty" value={trail.difficulty} />
@@ -118,24 +161,41 @@ export default function GroupHikeDetail() {
             <ul className="mt-4 space-y-2">
               {hike.whatToBring.map((item) => (
                 <li key={item} className="flex gap-3">
-                  <span aria-hidden="true" className="mt-2.5 h-px w-4 shrink-0 bg-current opacity-40" />
+                  <span
+                    aria-hidden="true"
+                    className="mt-2.5 h-px w-4 shrink-0 bg-current opacity-40"
+                  />
                   {item}
                 </li>
               ))}
             </ul>
           </section>
 
-          {/* Only the hike's organizer sees the edit link */}
           {canEdit(hike) && (
-            <p className="label-map mt-10">
-              You organized this hike.{' '}
-              <Link
-                to={`/group-hikes/${hike.id}/edit`}
-                className="font-semibold underline decoration-1 underline-offset-4 hover:text-brand dark:hover:text-ember"
+            <div className="mt-10">
+              <p className="label-map">
+                You organized this hike.{" "}
+                <Link
+                  to={`/group-hikes/${hike.id}/edit`}
+                  className="font-semibold underline decoration-1 underline-offset-4 hover:text-brand dark:hover:text-ember"
+                >
+                  Edit hike details
+                </Link>
+              </p>
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={busy}
+                className="btn mt-4"
               >
-                Edit hike details
-              </Link>
-            </p>
+                Delete hike
+              </button>
+              {deleteError && (
+                <p role="alert" className="mt-3 text-sm">
+                  {deleteError}
+                </p>
+              )}
+            </div>
           )}
         </div>
 
@@ -149,5 +209,5 @@ export default function GroupHikeDetail() {
         />
       </div>
     </article>
-  )
+  );
 }

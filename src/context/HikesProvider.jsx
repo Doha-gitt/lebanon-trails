@@ -1,107 +1,151 @@
-import { useEffect, useState } from 'react'
-import { HikesContext } from './HikesContext'
-import { useAuth } from './AuthContext'
-import { api } from '../api/client'
+import { useEffect, useState } from "react";
+import { HikesContext } from "./HikesContext";
+import { useAuth } from "./AuthContext";
+import { api } from "../api/client";
 
 // Loads the group hikes from the backend and keeps them in React state, so
 // every page shows the same up-to-date list.
 export function HikesProvider({ children }) {
-  const [hikes, setHikes] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [hikes, setHikes] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   // Hikes the logged-in user has joined, saved with that user's id so a
   // different user (or nobody) never sees someone else's list
-  const [joined, setJoined] = useState({ userId: null, ids: [] })
-  const { currentUser } = useAuth()
-  const joinedIds = currentUser && joined.userId === currentUser.id ? joined.ids : []
+  const [joined, setJoined] = useState({ userId: null, ids: [] });
+  const { currentUser } = useAuth();
+  const joinedIds =
+    currentUser && joined.userId === currentUser.id ? joined.ids : [];
 
   // Fetch all hikes from the API into state (returns a promise)
   function fetchHikes() {
-    return api('/api/group-hikes')
+    return api("/api/group-hikes")
       .then((data) => {
-        setHikes(data)
-        setError('')
+        setHikes(data);
+        setError("");
       })
       .catch((err) => setError(err.message))
-      .finally(() => setLoading(false))
+      .finally(() => setLoading(false));
   }
 
   // First load, when the site opens
   useEffect(() => {
-    api('/api/group-hikes')
+    api("/api/group-hikes")
       .then(setHikes)
       .catch((err) => setError(err.message))
-      .finally(() => setLoading(false))
-  }, [])
+      .finally(() => setLoading(false));
+  }, []);
 
   // For a "Try again" button after an error
   function loadHikes() {
-    setLoading(true)
-    setError('')
-    return fetchHikes()
+    setLoading(true);
+    setError("");
+    return fetchHikes();
   }
 
   // When someone logs in, load the hikes they have joined
   useEffect(() => {
-    if (!currentUser) return
-    api('/api/group-hikes/joined')
+    if (!currentUser) return;
+    api("/api/group-hikes/joined")
       .then((ids) => setJoined({ userId: currentUser.id, ids }))
-      .catch(() => setJoined({ userId: currentUser.id, ids: [] }))
-  }, [currentUser])
+      .catch(() => setJoined({ userId: currentUser.id, ids: [] }));
+  }, [currentUser]);
 
   // Only the person who organized a hike may edit it
   function canEdit(hike) {
-    return Boolean(currentUser && hike && String(hike.organizerId) === String(currentUser.id))
+    return Boolean(
+      currentUser &&
+      hike &&
+      String(hike.organizerId) === String(currentUser.id),
+    );
   }
 
   // Put the hike the server sent back in place of the old copy
   function replaceHike(updated) {
-    setHikes((current) => current.map((hike) => (hike.id === updated.id ? updated : hike)))
+    setHikes((current) =>
+      current.map((hike) => (hike.id === updated.id ? updated : hike)),
+    );
   }
 
   // joinHike / leaveHike return '' on success, or the error message to show
   async function joinHike(id) {
     try {
-      replaceHike(await api(`/api/group-hikes/${id}/join`, { method: 'POST' }))
-      setJoined({ userId: currentUser.id, ids: [...joinedIds, id] })
-      return ''
+      replaceHike(await api(`/api/group-hikes/${id}/join`, { method: "POST" }));
+      setJoined({ userId: currentUser.id, ids: [...joinedIds, id] });
+      return "";
     } catch (err) {
-      return err.message
+      return err.message;
     }
   }
 
   async function leaveHike(id) {
     try {
-      replaceHike(await api(`/api/group-hikes/${id}/join`, { method: 'DELETE' }))
-      setJoined({ userId: currentUser.id, ids: joinedIds.filter((joinedId) => joinedId !== id) })
-      return ''
+      replaceHike(
+        await api(`/api/group-hikes/${id}/join`, { method: "DELETE" }),
+      );
+      setJoined({
+        userId: currentUser.id,
+        ids: joinedIds.filter((joinedId) => joinedId !== id),
+      });
+      return "";
     } catch (err) {
-      return err.message
+      return err.message;
     }
   }
 
-  // --- Organize/Edit form (Tala): still local until the create/update routes exist.
-  // Tala: replace these with api('/api/group-hikes', { method: 'POST', body })
-  // and api(`/api/group-hikes/${id}`, { method: 'PUT', body }), then replaceHike / loadHikes.
-  function addHike(newHike) {
-    if (!currentUser) return null
-    const id = `local-${Date.now()}`
-    setHikes((current) => [...current, { ...newHike, id, organizerId: currentUser.id, spotsTaken: 0 }])
-    return id
+  // --- Organize / edit / delete (Tala): these call the API.
+  // Each returns { id } or { error } so the form can show the message.
+  async function addHike(newHike) {
+    try {
+      const created = await api("/api/group-hikes", {
+        method: "POST",
+        body: newHike,
+      });
+      setHikes((current) => [...current, created]);
+      return { id: created.id };
+    } catch (err) {
+      return { error: err.message };
+    }
   }
 
-  function updateHike(id, changes) {
-    if (!canEdit(hikes.find((hike) => hike.id === id))) return
-    // eslint-disable-next-line no-unused-vars
-    const { organizerId, spotsTaken, ...allowed } = changes
-    setHikes((current) => current.map((hike) => (hike.id === id ? { ...hike, ...allowed } : hike)))
+  async function updateHike(id, changes) {
+    try {
+      replaceHike(
+        await api(`/api/group-hikes/${id}`, { method: "PUT", body: changes }),
+      );
+      return { id };
+    } catch (err) {
+      return { error: err.message };
+    }
+  }
+
+  // Returns '' on success, or the error message to show
+  async function deleteHike(id) {
+    try {
+      await api(`/api/group-hikes/${id}`, { method: "DELETE" });
+      setHikes((current) => current.filter((hike) => hike.id !== id));
+      return "";
+    } catch (err) {
+      return err.message;
+    }
   }
 
   return (
     <HikesContext.Provider
-      value={{ hikes, loading, error, loadHikes, joinedIds, joinHike, leaveHike, addHike, updateHike, canEdit }}
+      value={{
+        hikes,
+        loading,
+        error,
+        loadHikes,
+        joinedIds,
+        joinHike,
+        leaveHike,
+        addHike,
+        updateHike,
+        deleteHike,
+        canEdit,
+      }}
     >
       {children}
     </HikesContext.Provider>
-  )
+  );
 }

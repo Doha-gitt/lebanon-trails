@@ -1,18 +1,23 @@
-import { useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { trails } from '../data/mockData'
-import { useHikes } from '../context/HikesContext'
-import { useAuth } from '../context/AuthContext'
-import { FormError, FormField, inputClass } from '../components/FormField'
+import { useState } from "react";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
+import { trails } from "../data/mockData";
+import { useHikes } from "../context/HikesContext";
+import { useAuth } from "../context/AuthContext";
+import { FormError, FormField, inputClass } from "../components/FormField";
 
 // Helper to get today's date in YYYY-MM-DD format for HTML min attribute
 const getTodayDate = () => {
-  const today = new Date()
-  const yyyy = today.getFullYear()
-  const mm = String(today.getMonth() + 1).padStart(2, '0')
-  const dd = String(today.getDate()).padStart(2, '0')
-  return `${yyyy}-${mm}-${dd}`
-}
+  const today = new Date();
+  const yyyy = today.getFullYear();
+  const mm = String(today.getMonth() + 1).padStart(2, "0");
+  const dd = String(today.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+};
 
 // Turns a saved hike into form values (numbers and lists become text).
 function hikeToForm(hike) {
@@ -20,26 +25,28 @@ function hikeToForm(hike) {
     ...hike,
     durationHours: String(hike.durationHours),
     spotsTotal: String(hike.spotsTotal),
-    whatToBring: hike.whatToBring.join('\n'),
-  }
+    whatToBring: hike.whatToBring.join("\n"),
+  };
 }
 
 // Organize a new hike (/group-hikes/new) or edit one (/group-hikes/:hikeId/edit).
 // The key gives each hike its own fresh form, so moving from "Edit" to
 // "Organize a Hike" doesn't keep the old hike's values.
 export default function HikeForm() {
-  const { hikeId } = useParams()
-  return <HikeFormContent key={hikeId ?? 'new'} hikeId={hikeId} />
+  const { hikeId } = useParams();
+  return <HikeFormContent key={hikeId ?? "new"} hikeId={hikeId} />;
 }
 
 function HikeFormContent({ hikeId }) {
-  const [searchParams] = useSearchParams()
-  const navigate = useNavigate()
-  const { hikes, addHike, updateHike, canEdit } = useHikes()
-  const { currentUser } = useAuth()
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { hikes, addHike, updateHike, canEdit } = useHikes();
+  const { currentUser } = useAuth();
 
-  const isEditing = Boolean(hikeId)
-  const existingHike = isEditing ? hikes.find((hike) => hike.id === hikeId) : null
+  const isEditing = Boolean(hikeId);
+  const existingHike = isEditing
+    ? hikes.find((hike) => hike.id === hikeId)
+    : null;
 
   // Pre-populate form if editing an existing hike. A new hike can start with a
   // trail chosen (link from a trail page: ?trail=barouk) and the user as guide.
@@ -47,56 +54,75 @@ function HikeFormContent({ hikeId }) {
     existingHike
       ? hikeToForm(existingHike)
       : {
-          trailId: searchParams.get('trail') ?? '',
-          title: '',
-          date: '',
-          startTime: '09:00',
-          meetingPoint: '',
-          durationHours: '',
-          guide: currentUser?.name ?? '',
-          spotsTotal: '',
-          description: '',
-          whatToBring: '',
+          trailId: searchParams.get("trail") ?? "",
+          title: "",
+          date: "",
+          startTime: "09:00",
+          meetingPoint: "",
+          durationHours: "",
+          guide: currentUser?.name ?? "",
+          spotsTotal: "",
+          description: "",
+          whatToBring: "",
         },
-  )
-  const [error, setError] = useState('')
+  );
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   if (isEditing && !existingHike) {
     return (
       <section className="py-10">
         <h1 className="display-lg">Hike not found</h1>
         <p className="mt-2">This hike doesn't exist, so it can't be edited.</p>
-        <Link to="/trails" className="mt-4 inline-block underline underline-offset-4">
+        <Link
+          to="/trails"
+          className="mt-4 inline-block underline underline-offset-4"
+        >
           Browse trails
         </Link>
       </section>
-    )
+    );
   }
 
   if (isEditing && !canEdit(existingHike)) {
     return (
       <section className="py-10">
-        <h1 className="display-lg">You can’t edit this hike</h1>
-        <p className="mt-2">Only the person who organized this hike can change its details.</p>
-        <Link to={`/group-hikes/${hikeId}`} className="mt-4 inline-block underline underline-offset-4">
+        <h1 className="display-lg">You can't edit this hike</h1>
+        <p className="mt-2">
+          Only the person who organized this hike can change its details.
+        </p>
+        <Link
+          to={`/group-hikes/${hikeId}`}
+          className="mt-4 inline-block underline underline-offset-4"
+        >
           Back to the hike
         </Link>
       </section>
-    )
+    );
   }
 
-  const selectedTrail = trails.find((trail) => trail.id === formData.trailId)
+  const selectedTrail = trails.find((trail) => trail.id === formData.trailId);
 
   const handleChange = (e) => {
-    if (error) setError('')
-    setFormData({ ...formData, [e.target.name]: e.target.value })
-  }
+    if (error) setError("");
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+  };
 
-  const handleSubmit = (e) => {
-    e.preventDefault()
-    setError('')
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
 
-    const { trailId, title, date, startTime, meetingPoint, durationHours, guide, spotsTotal, description } = formData
+    const {
+      trailId,
+      title,
+      date,
+      startTime,
+      meetingPoint,
+      durationHours,
+      guide,
+      spotsTotal,
+      description,
+    } = formData;
 
     // Validation checks
     if (
@@ -110,29 +136,31 @@ function HikeFormContent({ hikeId }) {
       !spotsTotal ||
       !description.trim()
     ) {
-      setError('Please fill in all required fields.')
-      return
+      setError("Please fill in all required fields.");
+      return;
     }
 
     if (Number(durationHours) <= 0) {
-      setError('Duration must be more than 0 hours.')
-      return
+      setError("Duration must be more than 0 hours.");
+      return;
     }
 
     if (!Number.isInteger(Number(spotsTotal)) || Number(spotsTotal) <= 0) {
-      setError('Number of spots must be a whole number, at least 1.')
-      return
+      setError("Number of spots must be a whole number, at least 1.");
+      return;
     }
 
     if (isEditing && Number(spotsTotal) < existingHike.spotsTaken) {
-      setError(`${existingHike.spotsTaken} people have already joined, so there must be at least ${existingHike.spotsTaken} spots.`)
-      return
+      setError(
+        `${existingHike.spotsTaken} people have already joined, so there must be at least ${existingHike.spotsTaken} spots.`,
+      );
+      return;
     }
 
     // Past date validation check
     if (date < getTodayDate()) {
-      setError('Hike date cannot be in the past.')
-      return
+      setError("Hike date cannot be in the past.");
+      return;
     }
 
     // Same fields as the hikes in src/data/mockData.js
@@ -147,28 +175,41 @@ function HikeFormContent({ hikeId }) {
       spotsTotal: Number(spotsTotal),
       description: description.trim(),
       whatToBring: formData.whatToBring
-        .split('\n')
+        .split("\n")
         .map((item) => item.trim())
         .filter(Boolean),
-    }
+    };
 
-    // Save to the shared hikes, then show the hike's page with a confirmation
-    if (isEditing) {
-      updateHike(hikeId, hike)
-      navigate(`/group-hikes/${hikeId}`, { state: { saved: 'updated' } })
-    } else {
-      const newId = addHike(hike)
-      navigate(`/group-hikes/${newId}`, { state: { saved: 'created' } })
+    // Save through the API, then show the hike's page with a confirmation
+    setSubmitting(true);
+    const result = isEditing
+      ? await updateHike(hikeId, hike)
+      : await addHike(hike);
+    if (result.error) {
+      setError(result.error); // e.g. "Title is required"
+      setSubmitting(false);
+      return;
     }
-  }
+    navigate(`/group-hikes/${result.id}`, {
+      state: { saved: isEditing ? "updated" : "created" },
+    });
+  };
 
-  const cancelTo = isEditing ? `/group-hikes/${hikeId}` : selectedTrail ? `/trails/${selectedTrail.id}` : '/trails'
+  const cancelTo = isEditing
+    ? `/group-hikes/${hikeId}`
+    : selectedTrail
+      ? `/trails/${selectedTrail.id}`
+      : "/trails";
 
   return (
     <div className="mx-auto max-w-2xl pt-10">
-      <h1 className="display-lg">{isEditing ? 'Edit group hike' : 'Organize a group hike'}</h1>
+      <h1 className="display-lg">
+        {isEditing ? "Edit group hike" : "Organize a group hike"}
+      </h1>
       <p className="mt-2 mb-8 opacity-80">
-        {isEditing ? 'Change the details below and save.' : 'Choose a trail and fill in the details. All fields except "What to bring" are required.'}
+        {isEditing
+          ? "Change the details below and save."
+          : 'Choose a trail and fill in the details. All fields except "What to bring" are required.'}
       </p>
 
       <FormError message={error} />
@@ -177,9 +218,18 @@ function HikeFormContent({ hikeId }) {
         <FormField
           id="hike-trail"
           label="Trail"
-          hint={selectedTrail && `${selectedTrail.region}, ${selectedTrail.difficulty.toLowerCase()}, ${selectedTrail.distanceKm} km`}
+          hint={
+            selectedTrail &&
+            `${selectedTrail.region}, ${selectedTrail.difficulty.toLowerCase()}, ${selectedTrail.distanceKm} km`
+          }
         >
-          <select id="hike-trail" name="trailId" value={formData.trailId} onChange={handleChange} className={inputClass}>
+          <select
+            id="hike-trail"
+            name="trailId"
+            value={formData.trailId}
+            onChange={handleChange}
+            className={inputClass}
+          >
             <option value="">Choose a trail</option>
             {trails.map((trail) => (
               <option key={trail.id} value={trail.id}>
@@ -215,7 +265,14 @@ function HikeFormContent({ hikeId }) {
             />
           </FormField>
           <FormField id="hike-time" label="Start time">
-            <input id="hike-time" type="time" name="startTime" value={formData.startTime} onChange={handleChange} className={inputClass} />
+            <input
+              id="hike-time"
+              type="time"
+              name="startTime"
+              value={formData.startTime}
+              onChange={handleChange}
+              className={inputClass}
+            />
           </FormField>
           <FormField id="hike-duration" label="Duration (hours)">
             <input
@@ -246,12 +303,23 @@ function HikeFormContent({ hikeId }) {
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField id="hike-guide" label="Guide">
-            <input id="hike-guide" type="text" name="guide" value={formData.guide} onChange={handleChange} className={inputClass} />
+            <input
+              id="hike-guide"
+              type="text"
+              name="guide"
+              value={formData.guide}
+              onChange={handleChange}
+              className={inputClass}
+            />
           </FormField>
           <FormField
             id="hike-spots"
             label="Number of spots"
-            hint={isEditing && existingHike.spotsTaken > 0 ? `${existingHike.spotsTaken} already joined` : undefined}
+            hint={
+              isEditing && existingHike.spotsTaken > 0
+                ? `${existingHike.spotsTaken} already joined`
+                : undefined
+            }
           >
             <input
               id="hike-spots"
@@ -278,7 +346,11 @@ function HikeFormContent({ hikeId }) {
           />
         </FormField>
 
-        <FormField id="hike-bring" label="What to bring (optional)" hint="One item per line">
+        <FormField
+          id="hike-bring"
+          label="What to bring (optional)"
+          hint="One item per line"
+        >
           <textarea
             id="hike-bring"
             name="whatToBring"
@@ -286,13 +358,21 @@ function HikeFormContent({ hikeId }) {
             value={formData.whatToBring}
             onChange={handleChange}
             className={inputClass}
-            placeholder={'2 litres of water\nShoes with good grip'}
+            placeholder={"2 litres of water\nShoes with good grip"}
           />
         </FormField>
 
         <div className="flex flex-wrap items-center gap-4 pt-2">
-          <button type="submit" className="btn btn-primary">
-            {isEditing ? 'Save changes' : 'Publish hike'}
+          <button
+            type="submit"
+            disabled={submitting}
+            className="btn btn-primary"
+          >
+            {submitting
+              ? "Saving..."
+              : isEditing
+                ? "Save changes"
+                : "Publish hike"}
           </button>
           <Link to={cancelTo} className="underline underline-offset-4">
             Cancel
@@ -300,5 +380,5 @@ function HikeFormContent({ hikeId }) {
         </div>
       </form>
     </div>
-  )
+  );
 }
